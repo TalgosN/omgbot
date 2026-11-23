@@ -10,6 +10,7 @@ import re
 import sqlite3
 import threading
 import time
+import uuid
 from datetime import UTC, date, datetime, timedelta
 from functools import wraps
 from urllib.parse import parse_qsl
@@ -48,7 +49,7 @@ from consumables_catalog import (
     update_item_settings,
     update_quantity,
 )
-from group_membership import is_main_group_member
+from group_membership import MembershipUnavailable, is_main_group_member
 from kpi_calculator import (
     active_kpi_employee_logins,
     add_penalty,
@@ -629,15 +630,19 @@ def _authenticated_request_user():
         TELEGRAM_API_KEY,
     )
     if not auth:
+        g.auth_error = 'Сессия Telegram отсутствует или истекла. Закройте приложение и откройте заново из бота.'
         return None
     user = get_user(telegram_id=auth['telegram_id'])
     if not user or user['status'] not in ACTIVE_ROLES:
+        g.auth_error = 'Учётная запись не найдена или доступ отключён. Обратитесь к руководителю.'
         return None
     if not is_main_group_member(
         _main_group_membership_bot(),
         CHATS['main_group'],
         auth['telegram_id'],
+        tolerate_outage=True,
     ):
+        g.auth_error = 'Приложение доступно только участникам общей группы OMG VR.'
         return None
     return dict(user)
 
@@ -724,7 +729,7 @@ def require_user(handler):
     def wrapped(*args, **kwargs):
         user = _request_user()
         if not user:
-            return jsonify({'error': 'Откройте приложение через Telegram-бота.'}), 401
+            return jsonify({'error': g.get('auth_error', 'Откройте приложение через Telegram-бота.')}), 401
         g.kpi_user = user
         if (
             g.kpi_preview
@@ -748,7 +753,7 @@ def require_actual_owner(handler):
         user = _authenticated_request_user()
         if not user:
             return jsonify({
-                'error': 'Откройте приложение через Telegram-бота.',
+                'error': g.get('auth_error', 'Откройте приложение через Telegram-бота.'),
             }), 401
         if int(user['status']) != ROLE_OWNER:
             return jsonify({
@@ -1083,6 +1088,9 @@ def _refresh_app_schedule():
         or getattr(g, 'kpi_preview', None)
     ):
         return
+    if getattr(g, 'shift_schedule_refreshed', False):
+        return
+    g.shift_schedule_refreshed = True
     today = _moscow_today()
     try:
         first_day = min(today - timedelta(days=1), today - timedelta(days=today.weekday()))
@@ -3914,8 +3922,21 @@ def _month_close_preview(month):
     }
 
 
+@app.before_request
+def track_api_request():
+    g.request_id = uuid.uuid4().hex[:16]
+    g.request_started = time.monotonic()
+
+
 @app.after_request
 def add_security_headers(response):
+    response.headers['X-Request-ID'] = g.get('request_id', '')
+    if request.path.startswith('/api/'):
+        app.logger.warning(
+            'api request_id=%s method=%s path=%s status=%s duration=%.3fs',
+            g.get('request_id'), request.method, request.path, response.status_code,
+            time.monotonic() - g.get('request_started', time.monotonic()),
+        )
     response.headers['Cache-Control'] = (
         'public, max-age=300'
         if request.path.startswith('/static/')
@@ -3929,6 +3950,11 @@ def add_security_headers(response):
 @app.errorhandler(ValueError)
 def handle_value_error(error):
     return jsonify({'error': str(error)}), 400
+
+
+@app.errorhandler(MembershipUnavailable)
+def handle_membership_unavailable(error):
+    return jsonify({'error': str(error), 'code': 'access_check_unavailable'}), 503, {'Retry-After': '5'}
 
 
 @app.errorhandler(413)

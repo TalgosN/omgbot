@@ -16,7 +16,7 @@ function escapeHtml(value) {
 }
 
 async function api(path) {
-  const response = await fetch(path, {
+  const response = await OmgApp.request(path, {
     headers: { 'X-Telegram-Init-Data': tg?.initData || '' },
   });
   const payload = await response.json().catch(() => ({}));

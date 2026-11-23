@@ -262,6 +262,18 @@ class KpiWebTest(unittest.TestCase):
 
         self.assertEqual(response.status_code, 401)
 
+    def test_membership_outage_returns_retryable_error_not_bad_session(self):
+        with (
+            patch.object(kpi_web, 'TELEGRAM_API_KEY', BOT_TOKEN),
+            patch.object(kpi_web, 'get_user', return_value=user(3)),
+            patch.object(kpi_web, 'is_main_group_member', side_effect=kpi_web.MembershipUnavailable('Telegram недоступен')),
+        ):
+            response = self.client.get('/api/me', headers=self.headers)
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.get_json()['code'], 'access_check_unavailable')
+        self.assertEqual(response.headers['Retry-After'], '5')
+        self.assertTrue(response.headers['X-Request-ID'])
+
     def test_module_pages_load_shared_swipe_navigation(self):
         for path in (
             '/kpi', '/problems', '/records', '/shift',

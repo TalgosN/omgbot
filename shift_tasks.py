@@ -6,6 +6,7 @@ import re
 import sqlite3
 import threading
 from datetime import datetime, timedelta
+from contextlib import contextmanager
 from zoneinfo import ZoneInfo
 
 from telebot import types
@@ -28,6 +29,7 @@ CATEGORY_GENERAL = 'general'
 
 _task_admin_drafts = {}
 _task_app_completion_lock = threading.Lock()
+_task_app_completing = set()
 _task_processing_lock = threading.Lock()
 
 DEFAULT_CLEANLINESS_POINTS = (
@@ -1411,6 +1413,20 @@ def _send_app_task_report(bot, instance, actor, uploads):
     ]
 
 
+@contextmanager
+def _task_completion_guard(db_path, instance_id):
+    key = (str(db_path), int(instance_id))
+    with _task_app_completion_lock:
+        if key in _task_app_completing:
+            raise ValueError('Эта задача уже отправляется. Подождите и проверьте результат.')
+        _task_app_completing.add(key)
+    try:
+        yield
+    finally:
+        with _task_app_completion_lock:
+            _task_app_completing.discard(key)
+
+
 def complete_app_task(
     user, instance_id, uploads, bot, db_path=DB_PATH,
     emergency_club=None,
@@ -1418,7 +1434,7 @@ def complete_app_task(
     actor = _app_actor(user, emergency_club=emergency_club)
     if actor['role'] > ROLE_MANAGER:
         raise ValueError('Для менеджмента задачи доступны только для просмотра')
-    with _task_app_completion_lock:
+    with _task_completion_guard(db_path, instance_id):
         conn = sqlite3.connect(db_path)
         conn.row_factory = sqlite3.Row
         try:

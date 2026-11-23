@@ -12,7 +12,7 @@ let selectedVariant = 0;
 let dirty = false;
 
 async function api(path, options = {}) {
-  const response = await fetch(path, {
+  const response = await OmgApp.request(path, {
     ...options,
     headers: {
       'Content-Type': 'application/json',

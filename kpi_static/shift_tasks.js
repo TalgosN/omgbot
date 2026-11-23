@@ -67,7 +67,7 @@ async function api(path, options = {}) {
   if (options.body && !(options.body instanceof FormData) && !headers['Content-Type']) {
     headers['Content-Type'] = 'application/json';
   }
-  const response = await fetch(path, { ...options, headers });
+  const response = await OmgApp.request(path, { ...options, headers });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || 'Не удалось выполнить действие');
   return payload;
@@ -275,23 +275,60 @@ function renderAttachments() {
   document.querySelector('#completeTask').disabled = state.attachments.length < required;
 }
 
-function addFiles(files) {
+async function compressTaskPhoto(file) {
+  if (!file.type.startsWith('image/') || file.size < 400 * 1024) return file;
+  const url = URL.createObjectURL(file);
+  try {
+    const image = new Image();
+    await new Promise((resolve, reject) => {
+      image.onload = resolve;
+      image.onerror = () => reject(new Error('Не удалось прочитать фото'));
+      image.src = url;
+    });
+    const scale = Math.min(1, 1600 / Math.max(image.naturalWidth, image.naturalHeight));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+    canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+    canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.8));
+    if (!blob || blob.size >= file.size) return file;
+    return new File([blob], file.name.replace(/\.[^.]+$/, '') + '.jpg', { type: 'image/jpeg' });
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function addFiles(files) {
   if (state.submitting || restoringTask) return;
+  files = Array.from(files);
+  restoringTask = true;
+  OmgApp.busy(dialog, true);
+  document.querySelector('#taskDraftStatus').textContent = 'Подготавливаем фотографии…';
   const allowed = new Set(['image/jpeg', 'image/png', 'image/webp', 'video/mp4', 'video/quicktime', 'video/webm']);
   const errorBox = document.querySelector('#dialogError');
   errorBox.hidden = true;
-  for (const file of files) {
-    if (state.attachments.length >= 10) break;
-    const maximum = file.type.startsWith('video/') ? 20 : 6;
-    if (!allowed.has(file.type) || file.size > maximum * 1048576) {
-      errorBox.textContent = `${file.name}: неподдерживаемый формат или размер больше ${maximum} МБ.`;
-      errorBox.hidden = false;
-      continue;
+  try {
+    for (let file of files) {
+      if (state.attachments.length >= 10) break;
+      const maximum = file.type.startsWith('video/') ? 20 : 6;
+      if (!allowed.has(file.type) || file.size > maximum * 1048576) {
+        errorBox.textContent = `${file.name}: неподдерживаемый формат или размер больше ${maximum} МБ.`;
+        errorBox.hidden = false;
+        continue;
+      }
+      try { file = await compressTaskPhoto(file); }
+      catch (_) { /* Keep the original when this WebView cannot decode it. */ }
+      if (state.attachments.reduce((total, item) => total + item.file.size, file.size) > 45 * 1048576) {
+        errorBox.textContent = 'Общий размер вложений должен быть меньше 45 МБ.';
+        errorBox.hidden = false;
+        continue;
+      }
+      state.attachments.push({ file, url: URL.createObjectURL(file) });
     }
-    state.attachments.push({ file, url: URL.createObjectURL(file) });
+    renderAttachments();
+  } finally {
+    restoringTask = false;
+    OmgApp.busy(dialog, false);
   }
-  renderAttachments();
-  saveTaskDraft();
+  await saveTaskDraft();
 }
 
 async function openTask(task) {
@@ -417,8 +454,12 @@ async function completeCurrentTask() {
     catch (_error) { /* Delivery does not depend on haptic feedback. */ }
   } catch (error) {
     try {
-      const current = await api(taskApiPath(`/api/shift/tasks/${state.current.id}/report`));
-      if (current.status === 'completed' || current.status === 'skipped') {
+      const current = await OmgApp.confirmResult(
+        () => api(taskApiPath(`/api/shift/tasks/${state.current.id}/report`)),
+        (result) => result.status === 'completed' || result.status === 'skipped',
+        (text) => { button.textContent = text; },
+      );
+      if (current) {
         await removeTaskDraft().catch(() => {});
         clearAttachments();
         state.submitting = false;

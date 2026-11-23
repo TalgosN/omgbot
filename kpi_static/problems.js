@@ -138,7 +138,7 @@ function dateTimeLabel(value) {
 async function api(path, options = {}) {
   const headers = { 'X-Telegram-Init-Data': tg?.initData || '', ...(options.headers || {}) };
   if (options.body && !(options.body instanceof FormData)) headers['Content-Type'] = 'application/json';
-  const response = await fetch(path, { ...options, headers });
+  const response = await OmgApp.request(path, { ...options, headers });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(payload.error || 'Ошибка сервера');

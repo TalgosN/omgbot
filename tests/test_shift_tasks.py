@@ -13,6 +13,25 @@ from zoneinfo import ZoneInfo
 import shift_tasks
 
 
+class TaskCompletionGuardTest(unittest.TestCase):
+    def test_only_same_task_is_blocked_and_guard_is_released(self):
+        with shift_tasks._task_completion_guard('test-db', 1):
+            with self.assertRaises(ValueError):
+                with shift_tasks._task_completion_guard('test-db', 1):
+                    self.fail('Duplicate task must not enter')
+            with shift_tasks._task_completion_guard('test-db', 2):
+                pass
+        with shift_tasks._task_completion_guard('test-db', 1):
+            pass
+
+    def test_guard_is_released_after_failure(self):
+        with self.assertRaises(RuntimeError):
+            with shift_tasks._task_completion_guard('test-db', 1):
+                raise RuntimeError('delivery failed')
+        with shift_tasks._task_completion_guard('test-db', 1):
+            pass
+
+
 class FakeBot:
     def __init__(self):
         self.messages = []

@@ -61,6 +61,43 @@
     remove: (key) => draftRequest(key, 'readwrite', (store, id) => store.delete(id)),
   };
 
+  async function request(path, options = {}) {
+    const safe = !options.method || options.method.toUpperCase() === 'GET';
+    for (let attempt = 0; ; attempt += 1) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 30000);
+      try {
+        const response = await fetch(path, { ...options, signal: options.signal || controller.signal });
+        if (safe && attempt === 0 && [502, 503, 504].includes(response.status)) {
+          const delay = Math.min(5, Math.max(1, Number(response.headers?.get('Retry-After')) || 1));
+          await new Promise((resolve) => setTimeout(resolve, delay * 1000));
+          continue;
+        }
+        return response;
+      } catch (error) {
+        if (options.signal?.aborted) throw error;
+        if (!safe || attempt > 0) {
+          throw new Error(error.name === 'AbortError'
+            ? 'Сервер не ответил вовремя. Данные сохранены в форме.'
+            : 'Не удалось связаться с сервером. Проверьте подключение.');
+        }
+        await new Promise((resolve) => setTimeout(resolve, 1000));
+      } finally { clearTimeout(timer); }
+    }
+  }
+
+  async function confirmResult(check, confirmed, progress) {
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      if (attempt) await new Promise((resolve) => setTimeout(resolve, 2000));
+      progress?.('Проверяем результат отправки…');
+      try {
+        const result = await check();
+        if (confirmed(result)) return result;
+      } catch (_) { /* A lost response is not proof that delivery failed. */ }
+    }
+    return null;
+  }
+
   function upload(path, form, progress) {
     return new Promise((resolve, reject) => {
       const xhr = new XMLHttpRequest();
@@ -74,7 +111,11 @@
       xhr.onload = () => {
         let payload;
         try { payload = JSON.parse(xhr.responseText); }
-        catch (_) { reject(new Error('Ответ сервера не получен. Проверьте результат перед повторной отправкой.')); return; }
+        catch (_) {
+          const reference = xhr.getResponseHeader?.('X-Request-ID');
+          reject(new Error(`Сервер не подтвердил отправку (HTTP ${xhr.status || '—'}${reference ? `, запрос ${reference}` : ''}). Проверяем результат; черновик сохранён.`));
+          return;
+        }
         if (xhr.status >= 200 && xhr.status < 300) resolve(payload);
         else reject(new Error(payload.error || 'Не удалось отправить. Данные остались в форме.'));
       };
@@ -130,5 +171,5 @@
   window.addEventListener('online', connectionStatus);
   window.addEventListener('offline', connectionStatus);
   connectionStatus();
-  window.OmgApp = { setIdentity, viewState, saveView, restoreScroll, drafts, upload, busy };
+  window.OmgApp = { setIdentity, viewState, saveView, restoreScroll, drafts, request, confirmResult, upload, busy };
 })();

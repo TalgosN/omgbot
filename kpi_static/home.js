@@ -65,7 +65,7 @@ function syncTime(value) {
   return `Обновлено ${new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' }).format(new Date(value))}`;
 }
 async function api(path) {
-  const response = await fetch(path, { headers: { 'X-Telegram-Init-Data': tg?.initData || '' } });
+  const response = await OmgApp.request(path, { headers: { 'X-Telegram-Init-Data': tg?.initData || '' } });
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(payload.error || 'Ошибка сервера');
   return payload;

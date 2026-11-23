@@ -19,6 +19,7 @@ async function testAppRecovery(sources) {
   const sharedUpload = compile('app_ux.js', 'upload', { XMLHttpRequest: FakeXhr, tg: null });
   const upload = compile('shift_tasks.js', 'uploadTask', {
     OmgApp: { upload: sharedUpload }, state: { current: { id: 7 } },
+    taskApiPath: (path) => path,
   });
   for (const body of ['<html>OK</html>', '{}', '{"id":7,"status":"pending"}', '{"id":8,"status":"completed"}']) {
     const result = upload({}, {}).then(() => false, () => true);

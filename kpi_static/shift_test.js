@@ -117,7 +117,7 @@ async function api(path, options = {}) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 60000);
   try {
-    const response = await fetch(path, {
+    const response = await OmgApp.request(path, {
       ...options,
       signal: controller.signal,
       headers: {
@@ -160,7 +160,7 @@ function uploadForm(path, form, onProgress) {
         resolve(payload);
         return;
       }
-      const error = new Error(payload.error || 'Не удалось отправить отчёт');
+      const error = new Error(payload.error || `Сервер не подтвердил отчёт (HTTP ${xhr.status || '—'}). Черновик сохранён.`);
       error.code = payload.code || '';
       reject(error);
     });
@@ -1132,8 +1132,12 @@ async function submitReport() {
     await showReportSuccess();
   } catch (error) {
     try {
-      const scenario = await fetchScenario(null, runtime.scenario.club, runtime.draft.id);
-      if (scenario.completed && scenario.run_id === runtime.draft.id) {
+      const scenario = await OmgApp.confirmResult(
+        () => fetchScenario(null, runtime.scenario.club, runtime.draft.id),
+        (result) => result.completed && result.run_id === runtime.draft.id,
+        (text) => { button.textContent = text; },
+      );
+      if (scenario) {
         await showReportSuccess();
         return;
       }
