@@ -217,7 +217,7 @@ def schedule_func(bot): # Не забудь передать bot!
     schedule.every().day.at("08:20:00", 'Europe/Moscow').do(
         start_bronix_sync,
         bot,
-        'live',
+        'callcenter',
     )
     schedule.every().day.at("08:30:00", 'Europe/Moscow').do(
         send_daily_notification,

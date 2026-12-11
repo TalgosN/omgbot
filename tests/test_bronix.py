@@ -335,7 +335,7 @@ class BronixTest(unittest.TestCase):
 
     def test_notification_is_sent_to_callcenter_as_html(self):
         bot = Mock()
-        booking = bronix._canonical_booking(booking_row(number='A&B'))
+        booking = bronix._canonical_booking(booking_row('legacy:42', number='A&B'))
         with patch.object(bronix, 'booking_freshness', return_value={
             'stale': False, 'age_minutes': 1,
         }), patch.object(
@@ -349,6 +349,48 @@ class BronixTest(unittest.TestCase):
         self.assertEqual(args[0], '-851937975')
         self.assertIn('A&amp;B', args[1])
         self.assertEqual(kwargs['parse_mode'], 'HTML')
+
+    def test_notification_uses_booking_ids_for_shared_order_number(self):
+        bookings = [
+            bronix._canonical_booking(booking_row(booking_id, number='341'))
+            for booking_id in ('booking_35901', 'booking_35902')
+        ]
+        day = date(2026, 9, 12)
+        report = bronix.format_notification(
+            bronix.unpaid_weekend_bookings(bookings, day, day), day, day,
+        )
+        self.assertIn('href="https://bronix.test/bookings/booking_35901">заказ №35901</a>', report)
+        self.assertIn('href="https://bronix.test/bookings/booking_35902">заказ №35902</a>', report)
+        self.assertNotIn('заказ №341', report)
+
+    def test_callcenter_refresh_updates_payment_beyond_live_range(self):
+        today = date(2026, 12, 3)
+        end = date(2026, 12, 20)
+        raw = booking_row(
+            'booking_35461', start='2026-12-12T10:00:00+03:00',
+            end='2026-12-12T11:00:00+03:00', is_event=True, participants=4,
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / 'bookings.sqlite')
+            bronix._store_bookings(
+                [bronix._canonical_booking(raw)], today, end, True,
+                db_path, sync_kind='full',
+            )
+            with patch.object(bronix, 'fetch_bookings_range', return_value=[]) as fetch:
+                bronix.sync_bronix_bookings(today=today, mode='live', db_path=db_path)
+                fetch.assert_called_once_with(today, date(2026, 12, 10))
+            self.assertTrue(bronix.booking_freshness(db_path=db_path, for_callcenter=True)['stale'])
+
+            with patch.object(bronix, 'fetch_bookings_range', return_value=[
+                dict(raw, paidAmount='3800.00'),
+            ]) as fetch:
+                bronix.sync_bronix_bookings(today=today, mode='callcenter', db_path=db_path)
+                fetch.assert_called_once_with(today, end)
+
+            self.assertFalse(bronix.booking_freshness(db_path=db_path, for_callcenter=True)['stale'])
+            rows = bronix.load_bookings(today, end, db_path)
+            self.assertEqual(rows[0]['paid'], 3800)
+            self.assertEqual(bronix.unpaid_weekend_bookings(rows, today, end), [])
 
     def test_stale_data_prevents_callcenter_notification(self):
         bot = Mock()
@@ -373,7 +415,7 @@ class BronixTest(unittest.TestCase):
         ):
             result = bronix.send_test_notification(message, bot)
         self.assertEqual(result, 2)
-        notification.assert_called_once_with(bot)
+        notification.assert_called_once_with(bot, refresh=True)
         bot.send_message.assert_called_once_with(
             123,
             '✅ Отчёт отправлен в чат Коллцентра. Броней: 2.',

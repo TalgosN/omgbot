@@ -548,6 +548,91 @@ class ShiftTasksTest(unittest.TestCase):
         self.assertEqual(stored, ('completed', '@employee', '-1001'))
         self.assertEqual(media_count, task['required_attachments'])
 
+    def _night_task_fixture(self):
+        shift_tasks.initialize_shift_tasks_schema(self.db_path)
+        self._add_shift()
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            with conn:
+                conn.execute(
+                    '''INSERT INTO users
+                       (ID, login, first_name, nick_name, status, chatid)
+                       VALUES (1, '@employee', 'Иван', 'Иван', 0, '101')'''
+                )
+        actor = {'chatid': '101', 'login': '@employee', 'status': 0}
+        tasks = shift_tasks.app_task_list(
+            actor, db_path=self.db_path,
+            now=datetime(2026, 9, 1, 12, 0, tzinfo=ZoneInfo('Europe/Moscow')),
+        )
+        self.assertTrue(tasks)
+        return actor, tasks[0]
+
+    def test_previous_day_unfinished_tasks_stay_visible_until_one_am(self):
+        actor, task = self._night_task_fixture()
+        for status in ('pending', 'in_progress', 'completed', 'skipped'):
+            with closing(sqlite3.connect(self.db_path)) as conn:
+                with conn:
+                    conn.execute('UPDATE shift_task_instances SET status=? WHERE id=?', (status, task['id']))
+            for hour, minute in ((0, 0), (0, 59), (1, 0), (1, 1)):
+                with self.subTest(status=status, hour=hour, minute=minute):
+                    tasks = shift_tasks.app_task_list(
+                        actor, db_path=self.db_path,
+                        now=datetime(2026, 9, 2, hour, minute, tzinfo=ZoneInfo('Europe/Moscow')),
+                    )
+                    found = next((row for row in tasks if row['id'] == task['id']), None)
+                    expected = hour == 0 and status in ('pending', 'in_progress')
+                    self.assertEqual(found is not None, expected)
+                    if found:
+                        self.assertEqual(found['date'], '2026-09-01')
+                        self.assertEqual(found['due_at'], task['due_at'])
+                        self.assertTrue(found['overdue'])
+                        self.assertTrue(found['can_execute'])
+        history = shift_tasks.app_task_list(
+            actor, scope='history', db_path=self.db_path,
+            now=datetime(2026, 9, 2, 1, 0, tzinfo=ZoneInfo('Europe/Moscow')),
+        )
+        self.assertIn(task['id'], [row['id'] for row in history])
+
+    def test_previous_day_task_can_be_completed_without_next_day_shift(self):
+        actor, task = self._night_task_fixture()
+        current = datetime(2026, 9, 2, 0, 30, tzinfo=ZoneInfo('Europe/Moscow'))
+        with patch.object(shift_tasks, '_now', return_value=current):
+            available = shift_tasks.app_task_list(actor, db_path=self.db_path)
+            self.assertIn(task['id'], [row['id'] for row in available])
+            shift_tasks.start_app_task(actor, task['id'], db_path=self.db_path)
+            uploads = [{
+                'content': b'photo', 'filename': 'report.jpg',
+                'media_type': 'photo', 'file_size': 5,
+            }] * task['required_attachments']
+            with patch.object(shift_tasks, 'CHATS', {'reports': '-1001'}):
+                result = shift_tasks.complete_app_task(
+                    actor, task['id'], uploads, FakeBot(), db_path=self.db_path,
+                )
+            self.assertEqual(result['status'], 'completed')
+        with closing(sqlite3.connect(self.db_path)) as conn:
+            stored = conn.execute(
+                'SELECT occurrence_date, completed_at FROM shift_task_instances WHERE id=?',
+                (task['id'],),
+            ).fetchone()
+        self.assertEqual(stored, ('2026-09-01', '2026-09-02 00:30:00'))
+
+    def test_night_task_access_is_still_scoped_to_employee_and_club(self):
+        actor, task = self._night_task_fixture()
+        current = datetime(2026, 9, 1, 21, 30, tzinfo=ZoneInfo('UTC'))
+        self.assertIn(task['id'], [row['id'] for row in shift_tasks.app_task_list(
+            actor, db_path=self.db_path, now=current,
+        )])
+        other = {'chatid': '999', 'login': '@other', 'status': 0}
+        self.assertEqual(shift_tasks.app_task_list(other, db_path=self.db_path, now=current), [])
+        other_club_tasks = shift_tasks.app_task_list(
+            other, db_path=self.db_path, now=current, emergency_club='Каширка',
+        )
+        self.assertNotIn(task['id'], [row['id'] for row in other_club_tasks])
+        self.assertTrue(all(row['club'] == 'Каширка' for row in other_club_tasks))
+        emergency = shift_tasks.app_task_list(
+            other, db_path=self.db_path, now=current, emergency_club='Ленинский',
+        )
+        self.assertIn(task['id'], [row['id'] for row in emergency])
+
     def test_emergency_club_allows_tasks_without_schedule_and_stays_scoped(self):
         shift_tasks.initialize_shift_tasks_schema(self.db_path)
         now = datetime(2026, 9, 1, 12, 0, tzinfo=ZoneInfo('Europe/Moscow'))

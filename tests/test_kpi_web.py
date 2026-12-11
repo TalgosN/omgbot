@@ -411,6 +411,26 @@ class KpiWebTest(unittest.TestCase):
         self.assertEqual(dashboard['groups'][0]['completed'], 1)
         self.assertEqual(len(dashboard['groups'][0]['clubs']), 2)
 
+    def test_shift_task_dashboard_keeps_different_days_separate(self):
+        tasks = [
+            {
+                'id': index, 'date': day, 'template_id': 5,
+                'title': 'Чистота', 'club': 'Ленинский', 'status': 'pending',
+                'overdue': index == 1, 'due_at': f'{day} 22:00:00',
+                'can_execute': True,
+            }
+            for index, day in enumerate(('2026-09-01', '2026-09-02'), 1)
+        ]
+        with (
+            kpi_web.app.test_request_context('/'),
+            patch.object(kpi_web, 'app_task_list', return_value=tasks),
+        ):
+            kpi_web.g.kpi_preview = None
+            dashboard = kpi_web._shift_task_dashboard(user(2))
+        self.assertEqual(len(dashboard['groups']), 2)
+        self.assertTrue(all(group['total'] == 1 for group in dashboard['groups']))
+        self.assertEqual(dashboard['overdue'], 1)
+
     def test_task_report_returns_private_chat_link_and_media_urls(self):
         report = {
             'id': 7,

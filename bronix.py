@@ -567,9 +567,13 @@ def sync_bronix_bookings(
     finally:
         conn.close()
 
-    if mode not in {'daily', 'live'}:
+    if mode not in {'daily', 'live', 'callcenter'}:
         raise ValueError('Неизвестный режим синхронизации Bronix')
-    if initial_backfill or force_full:
+    if mode == 'callcenter' and not force_full:
+        day_from, day_to = notification_period(today)
+        sync_kind = 'callcenter'
+        initial_backfill = False
+    elif initial_backfill or force_full:
         try:
             day_from = datetime.strptime(
                 BRONIX_HISTORY_START,
@@ -586,13 +590,10 @@ def sync_bronix_bookings(
     else:
         day_from = today - timedelta(days=BOOKING_SYNC_LOOKBACK_DAYS)
         sync_kind = 'daily'
-    day_to = today + timedelta(
-        days=(
-            BOOKING_LIVE_SYNC_DAYS
-            if mode == 'live' and not initial_backfill and not force_full
-            else BOOKING_SYNC_FUTURE_DAYS
+    if sync_kind != 'callcenter':
+        day_to = today + timedelta(
+            days=BOOKING_LIVE_SYNC_DAYS if sync_kind == 'live' else BOOKING_SYNC_FUTURE_DAYS,
         )
-    )
 
     rows = fetch_bookings_range(day_from, day_to)
     bookings = [_canonical_booking(row) for row in rows]
@@ -695,20 +696,20 @@ def upcoming_unpaid_bookings(now=None, days=21, db_path=BOOKING_DB_PATH):
     return result
 
 
-def booking_freshness(now=None, db_path=BOOKING_DB_PATH):
+def booking_freshness(now=None, db_path=BOOKING_DB_PATH, *, for_callcenter=False):
     now = now or datetime.now(MOSCOW)
     if now.tzinfo is None:
         now = MOSCOW.localize(now)
     conn = sqlite3.connect(db_path, timeout=30)
     try:
-        values = [
-            _sync_state(conn, key)
-            for key in (
+        keys = (
+            ('last_callcenter_success_at',) if for_callcenter else (
                 'last_live_success_at',
                 'last_daily_success_at',
                 'last_full_success_at',
             )
-        ]
+        )
+        values = [_sync_state(conn, key) for key in keys]
     finally:
         conn.close()
     parsed_values = []
@@ -750,9 +751,12 @@ def unpaid_weekend_bookings(bookings, day_from=None, day_to=None):
         booking_id = str(booking.get('id') or '').strip()
         if not booking_id:
             continue
+        order_number = booking_id.removeprefix('booking_')
+        if order_number == booking_id or not order_number.isdecimal():
+            order_number = str(booking.get('number') or booking_id).strip()
         result[booking_id] = {
             'id': booking_id,
-            'number': str(booking.get('number') or booking_id).strip(),
+            'number': order_number,
             'date': reservation_day,
             'url': booking.get('url'),
         }
@@ -799,7 +803,7 @@ def run_bronix_sync(bot, mode='live', force_full=False):
     if not BRONIX_BOT_API_TOKEN:
         print('Синхронизация Bronix пропущена: не задан API-токен')
         return None
-    if not _sync_lock.acquire(blocking=False):
+    if not _sync_lock.acquire(timeout=45 if mode == 'callcenter' else 0):
         return False
     try:
         result = sync_bronix_bookings(mode=mode, force_full=force_full)
@@ -834,13 +838,20 @@ def start_live_sync_if_active(bot, now=None):
     return None
 
 
-def send_daily_notification(bot, today=None):
+def send_daily_notification(bot, today=None, *, refresh=False):
     if not CHATS.get('callcenter'):
         print('Проверка Bronix пропущена: не задан CHAT_CALLCENTER')
         return 0
     today = today or datetime.now(MOSCOW).date()
     try:
-        freshness = booking_freshness()
+        if refresh:
+            if not _sync_lock.acquire(timeout=45):
+                raise RuntimeError('Синхронизация Bronix ещё выполняется')
+            try:
+                sync_bronix_bookings(today=today, mode='callcenter')
+            finally:
+                _sync_lock.release()
+        freshness = booking_freshness(for_callcenter=True)
         if freshness['stale']:
             age = freshness['age_minutes']
             details = (
@@ -849,7 +860,7 @@ def send_daily_notification(bot, today=None):
                 else f'последнее обновление было {age} мин. назад'
             )
             raise RuntimeError(
-                f'уведомление КЦ не отправлено: данные устарели, {details}'
+                f'уведомление КЦ не отправлено: нет свежих данных за весь период, {details}'
             )
         day_from, day_to = notification_period(today)
         bookings = unpaid_weekend_bookings(
@@ -1089,7 +1100,7 @@ def start_main_booking_notifications(bot, kind):
 
 
 def send_test_notification(message, bot):
-    result = send_daily_notification(bot)
+    result = send_daily_notification(bot, refresh=True)
     if result is None:
         bot.send_message(
             message.chat.id,

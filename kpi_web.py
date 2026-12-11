@@ -2412,7 +2412,7 @@ def _shift_task_dashboard(user):
     )
     groups = {}
     for task in tasks:
-        key = str(task['template_id'])
+        key = f'{task["date"]}:{task["template_id"]}'
         group = groups.setdefault(key, {
             'template_id': int(task['template_id']),
             'title': task['title'],

@@ -120,11 +120,10 @@ function renderTasks() {
   const visible = state.club
     ? state.tasks.filter((task) => task.club === state.club)
     : state.tasks;
+  const showDates = state.scope === 'history' || new Set(visible.map((task) => task.date)).size > 1;
   const groups = new Map();
   visible.forEach((task) => {
-    const key = state.scope === 'history'
-      ? `${task.date}:${task.template_id}`
-      : String(task.template_id);
+    const key = `${task.date}:${task.template_id}`;
     if (!groups.has(key)) groups.set(key, { key, tasks: [], title: task.title, date: task.date });
     groups.get(key).tasks.push(task);
   });
@@ -160,7 +159,7 @@ function renderTasks() {
         <button class="task-group-toggle" type="button" data-group="${escapeHtml(group.key)}" data-direct-task="${directTask?.id || ''}" aria-expanded="${expandedGroups.has(group.key)}">
           <span class="task-group-icon">${completed.length === group.tasks.length ? '✓' : overdue.length ? '!' : '→'}</span>
           <span class="task-group-copy">
-            <small>${state.scope === 'history' ? shortDate(group.date) : `Задача для ${group.tasks.length} клубов`}</small>
+            <small>${showDates ? shortDate(group.date) : `Задача для ${group.tasks.length} клубов`}</small>
             <strong>${escapeHtml(group.title)}</strong>
             ${performers.length ? `<em>${escapeHtml(performerLine)}</em>` : ''}
           </span>

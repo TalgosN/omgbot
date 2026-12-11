@@ -1220,8 +1220,13 @@ def app_task_list(
                              AND media.state='submitted') AS media_count
                    FROM shift_task_instances
                    WHERE occurrence_date=?
+                      OR (occurrence_date=? AND status IN ('pending', 'in_progress'))
                    ORDER BY due_at, id''',
-                (current.date().isoformat(),),
+                (
+                    current.date().isoformat(),
+                    (current.date() - timedelta(days=1)).isoformat()
+                    if current.hour < 1 else None,
+                ),
             ).fetchall()
         return [
             _app_task_payload(
