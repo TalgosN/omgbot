@@ -58,6 +58,7 @@ ft_cat = {
     "Кофе": "Снеки",
     "Снеки": "Снеки",
     "Квест": "Квесты",
+    "VR-квест": "Квесты",
     "Автосим": "Автосим",
     "Абонемент": "Абонемент",
     "Классика" : "Классика",
@@ -845,6 +846,12 @@ def _fintablo_reference_items(endpoint, params=None):
     raise RuntimeError(diagnostic)
 
 
+def _fintablo_vr_category(position):
+    if position.startswith('Мероприятие · '):
+        position = 'Мероприятие'
+    return ft_cat.get(position)
+
+
 def nal_to_dt (start_dt,end_dt,message,bot):
     moneybags = _fintablo_reference_items('moneybag', params=params_ft)
     cats_ft = _fintablo_reference_items('category')
@@ -857,7 +864,7 @@ def nal_to_dt (start_dt,end_dt,message,bot):
         for row in cash_rows
         if row['Тип'] == 'Приход'
         and row['Категория позиции'] == 'VR'
-        and row['Позиция'] not in ft_cat
+        and _fintablo_vr_category(row['Позиция']) is None
     })
     if unknown_vr_items:
         names = ', '.join(repr(name) for name in unknown_vr_items)
@@ -885,7 +892,7 @@ def nal_to_dt (start_dt,end_dt,message,bot):
           
           if group=='income':
               if k['Категория позиции']=='VR':
-                  cat = ft_cat[k['Позиция']]
+                  cat = _fintablo_vr_category(k['Позиция'])
               else:
                   cat = k['Категория позиции']
           elif group=='outcome':

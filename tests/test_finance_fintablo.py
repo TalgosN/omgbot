@@ -7,6 +7,16 @@ import finance
 
 
 class FintabloDiagnosticsTest(unittest.TestCase):
+    def test_vr_quest_and_event_additions_use_existing_categories(self):
+        self.assertEqual(finance._fintablo_vr_category('VR-квест'), 'Квесты')
+        self.assertEqual(
+            finance._fintablo_vr_category(
+                'Мероприятие · дополнение, дополнение, дополнение, дополнение',
+            ),
+            'Мероприятие',
+        )
+        self.assertIsNone(finance._fintablo_vr_category('Неизвестный VR · дополнение'))
+
     def test_unknown_vr_item_stops_before_any_transaction(self):
         receipt = {
             'Метод оплаты': 'Нал',
