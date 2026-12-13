@@ -1,6 +1,7 @@
 import requests
 import json
 import logging
+from time import monotonic
 from datetime import datetime, timedelta
 import pytz
 import locale
@@ -60,6 +61,7 @@ ft_cat = {
     "Автосим": "Автосим",
     "Абонемент": "Абонемент",
     "Классика" : "Классика",
+    "Классический VR": "Классика",
     "Майнкрафт": "Майнкрафт",
     "Мероприятие": "Мероприятие",
     "Лаунж": "Лаунж",
@@ -849,9 +851,31 @@ def nal_to_dt (start_dt,end_dt,message,bot):
     directs = _fintablo_reference_items('direction')
 
     data, raw_data, errors = create_data(start_dt,end_dt,message,bot)
+    cash_rows = [row for row in data if row['Метод оплаты'] == 'Нал']
+    unknown_vr_items = sorted({
+        row['Позиция']
+        for row in cash_rows
+        if row['Тип'] == 'Приход'
+        and row['Категория позиции'] == 'VR'
+        and row['Позиция'] not in ft_cat
+    })
+    if unknown_vr_items:
+        names = ', '.join(repr(name) for name in unknown_vr_items)
+        logger.warning('Нет сопоставления статей Финтабло для позиций AQSI: %s', names)
+        raise RuntimeError(
+            f'Для {len(unknown_vr_items)} позиций VR не настроены статьи Финтабло: '
+            f'{names[:1000]}. Операции не отправлены.'
+        )
+    total = len(cash_rows)
+    progress = bot.send_message(
+        message.chat.id,
+        f'Данные AQSI собраны. Отправляю операции в Финтабло: 0 из {total}.',
+    )
+    last_progress = monotonic()
+    accepted = 0
     flag = 1
     errors = ''
-    for k in data:
+    for index, k in enumerate(cash_rows, 1):
         if k['Метод оплаты']=='Нал':
 
           amount =k['Сумма платежа']
@@ -899,11 +923,23 @@ def nal_to_dt (start_dt,end_dt,message,bot):
                                 "date": date
                                 })
 
-          response2 = requests.request("POST", f'https://api.fintablo.ru/v1/transaction', headers=headers_ft, data = payload)
-
-          response_dict2 = response2.json()
-          if response_dict2['status']==200:
-            flag = flag
+          try:
+            response2 = requests.request(
+                'POST', 'https://api.fintablo.ru/v1/transaction',
+                headers=headers_ft, data=payload, timeout=30,
+            )
+            status = response2.json()['status']
+          except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+            logger.warning(
+                'Финтабло POST /v1/transaction: операция %s из %s, подтверждено %s (%s)',
+                index, total, accepted, type(error).__name__,
+            )
+            raise RuntimeError(
+                f'Финтабло не подтвердил операцию {index} из {total}. '
+                f'Подтверждено: {accepted}. Проверьте операции в Финтабло перед повторным запуском.'
+            ) from None
+          if status==200:
+            accepted += 1
           else:
             flag=0
             dic = {
@@ -916,12 +952,23 @@ def nal_to_dt (start_dt,end_dt,message,bot):
                                 "date": date
                                 }
             
-            errors = f'{errors}{response_dict2["status"]} {dic}\n\n'
+            errors = f'{errors}{status} {dic}\n\n'
+
+          now = monotonic()
+          if now - last_progress >= 5 and index < total:
+              try:
+                  bot.edit_message_text(
+                      chat_id=message.chat.id, message_id=progress.message_id,
+                      text=f'Финтабло: обработано {index} из {total}, подтверждено {accepted}.',
+                  )
+              except Exception:
+                  logger.warning('Не удалось обновить прогресс выгрузки в Финтабло')
+              last_progress = now
     
     if flag ==1:
-        bot.send_message(message.chat.id, 'Все прошло успешно!')
+        bot.send_message(message.chat.id, f'Выгрузка завершена. Внесено операций: {accepted}.')
     else:
-        bot.send_message(message.chat.id, 'Некоторые операции не были внесены! Представлю их ниже')
+        bot.send_message(message.chat.id, f'Финтабло подтвердил {accepted} из {total} операций. Ошибки ниже.')
         bot.send_message(message.chat.id, errors)
     
     finance(message,bot)

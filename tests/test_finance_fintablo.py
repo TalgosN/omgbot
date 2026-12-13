@@ -7,6 +7,26 @@ import finance
 
 
 class FintabloDiagnosticsTest(unittest.TestCase):
+    def test_unknown_vr_item_stops_before_any_transaction(self):
+        receipt = {
+            'Метод оплаты': 'Нал',
+            'Тип': 'Приход',
+            'Категория позиции': 'VR',
+            'Позиция': 'Классический VR',
+        }
+        receipts = [receipt, dict(receipt, Позиция='Неизвестный VR')]
+        message = SimpleNamespace(chat=SimpleNamespace(id=1))
+        with patch.object(finance, '_fintablo_reference_items', return_value=[]), patch.object(
+            finance, 'create_data', return_value=(receipts, '', ''),
+        ), patch.object(
+            finance.requests, 'request',
+        ) as request, self.assertLogs(finance.__name__, level='WARNING'):
+            with self.assertRaisesRegex(RuntimeError, r'1 позиций VR.*Неизвестный VR'):
+                finance.nal_to_dt('start', 'end', message, Mock())
+
+        request.assert_not_called()
+        self.assertEqual(finance.ft_cat['Классический VR'], 'Классика')
+
     def test_cash_lounge_receipt_uses_existing_lounge_category(self):
         receipt = {
             'Метод оплаты': 'Нал',
@@ -32,13 +52,17 @@ class FintabloDiagnosticsTest(unittest.TestCase):
         ), patch.object(
             finance.requests, 'request', return_value=response,
         ) as request, patch.object(finance, 'finance'):
-            finance.nal_to_dt('start', 'end', SimpleNamespace(chat=SimpleNamespace(id=1)), Mock())
+            bot = Mock()
+            finance.nal_to_dt('start', 'end', SimpleNamespace(chat=SimpleNamespace(id=1)), bot)
 
         request.assert_called_once()
         self.assertEqual(request.call_args.args[0], 'POST')
+        self.assertEqual(request.call_args.kwargs['timeout'], 30)
         payload = json.loads(request.call_args.kwargs['data'])
         self.assertEqual(payload['categoryId'], 2)
         self.assertEqual(payload['description'], 'Лаунж')
+        self.assertIn('0 из 1', bot.send_message.call_args_list[0].args[1])
+        self.assertIn('Внесено операций: 1', bot.send_message.call_args.args[1])
 
     def test_api_error_reports_endpoint_and_redacts_key(self):
         response = Mock(status_code=429)
