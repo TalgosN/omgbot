@@ -1,5 +1,6 @@
 import requests
 import json
+import logging
 from datetime import datetime, timedelta
 import pytz
 import locale
@@ -18,6 +19,7 @@ from permissions import ROLE_OWNER, require_role
 
 locale.setlocale(locale.LC_ALL, 'ru_RU.UTF-8')
 
+logger = logging.getLogger(__name__)
 
 
 ########## FT
@@ -801,24 +803,50 @@ def check_cash (date_check):
     return f'{text}'
     
     
+def _fintablo_reference_items(endpoint, params=None):
+    method = f'GET /v1/{endpoint}'
+    try:
+        response = requests.request(
+            'GET', f'https://api.fintablo.ru/v1/{endpoint}',
+            headers=headers_ft, params=params, timeout=30,
+        )
+    except requests.RequestException as error:
+        reason = 'тайм-аут' if isinstance(error, requests.Timeout) else 'ошибка соединения'
+        logger.warning('Финтабло %s: %s (%s)', method, reason, type(error).__name__)
+        raise RuntimeError(f'Финтабло {method}: {reason}') from None
+
+    try:
+        payload = response.json()
+    except ValueError:
+        payload = None
+        reason = 'ответ не в формате JSON'
+    else:
+        if not 200 <= response.status_code < 300:
+            reason = 'API отклонил запрос'
+        elif not isinstance(payload, dict) or not isinstance(payload.get('items'), list):
+            reason = 'в ответе нет списка items'
+        else:
+            return payload['items']
+
+    detail = ''
+    if isinstance(payload, dict):
+        for field in ('message', 'error', 'detail'):
+            value = payload.get(field)
+            if isinstance(value, str) and value.strip():
+                if FT_API_KEY:
+                    value = value.replace(FT_API_KEY, '[скрыто]')
+                detail = ' '.join(value.split())[:200]
+                break
+    diagnostic = f'Финтабло {method}: HTTP {response.status_code}, {reason}'
+    logger.warning('%s%s', diagnostic, f'. Сообщение API: {detail}' if detail else '')
+    raise RuntimeError(diagnostic)
+
+
 def nal_to_dt (start_dt,end_dt,message,bot):
-    response_mb = requests.request("GET", f'https://api.fintablo.ru/v1/moneybag', headers=headers_ft, params = params_ft)
+    moneybags = _fintablo_reference_items('moneybag', params=params_ft)
+    cats_ft = _fintablo_reference_items('category')
+    directs = _fintablo_reference_items('direction')
 
-    moneybags = response_mb.json()
-
-
-
-    #############################################################
-    response_ft_cat = requests.request("GET", f'https://api.fintablo.ru/v1/category', headers=headers_ft)
-
-    cats_ft = response_ft_cat.json()
-
-    #############################################################
-    response_direct = requests.request("GET", f'https://api.fintablo.ru/v1/direction', headers=headers_ft)
-
-    directs = response_direct.json()
-
-    #############################################################
     data, raw_data, errors = create_data(start_dt,end_dt,message,bot)
     flag = 1
     errors = ''
@@ -844,18 +872,18 @@ def nal_to_dt (start_dt,end_dt,message,bot):
           club = f'Нал {k["Место"]}'
           
           
-          for j in moneybags['items']:
+          for j in moneybags:
             
               if j['name']==club:
                   club_id =j['id']
                   break
           
-          for i in cats_ft['items']:
+          for i in cats_ft:
               if i['name']==cat:
                   id_cat = i['id']
                   break
             
-          for p in directs['items']:
+          for p in directs:
               if p['name']==k["Место"]:
                   id_direct = p['id']
                   break
