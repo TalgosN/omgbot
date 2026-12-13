@@ -1,3 +1,4 @@
+import json
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
@@ -6,6 +7,39 @@ import finance
 
 
 class FintabloDiagnosticsTest(unittest.TestCase):
+    def test_cash_lounge_receipt_uses_existing_lounge_category(self):
+        receipt = {
+            'Метод оплаты': 'Нал',
+            'Сумма платежа': 500,
+            'Дата': '2026-11-15',
+            'Время': '12:00',
+            'Тип': 'Приход',
+            'Категория позиции': 'VR',
+            'Позиция': 'Lounge',
+            'Место': 'Тестовый клуб',
+        }
+        directories = (
+            [{'name': 'Нал Тестовый клуб', 'id': 1}],
+            [{'name': 'Лаунж', 'id': 2}],
+            [{'name': 'Тестовый клуб', 'id': 3}],
+        )
+        response = Mock()
+        response.json.return_value = {'status': 200}
+        with patch.object(
+            finance, '_fintablo_reference_items', side_effect=directories,
+        ), patch.object(
+            finance, 'create_data', return_value=([receipt], '', ''),
+        ), patch.object(
+            finance.requests, 'request', return_value=response,
+        ) as request, patch.object(finance, 'finance'):
+            finance.nal_to_dt('start', 'end', SimpleNamespace(chat=SimpleNamespace(id=1)), Mock())
+
+        request.assert_called_once()
+        self.assertEqual(request.call_args.args[0], 'POST')
+        payload = json.loads(request.call_args.kwargs['data'])
+        self.assertEqual(payload['categoryId'], 2)
+        self.assertEqual(payload['description'], 'Лаунж')
+
     def test_api_error_reports_endpoint_and_redacts_key(self):
         response = Mock(status_code=429)
         response.json.return_value = {'message': 'Rate limit\nfor sample-key'}
