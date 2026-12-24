@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#17112b">
+  <title>Итоги года 2026 · OMG VR</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/static/home.css?v=20261224-10">
+  <link rel="stylesheet" href="/static/app_ux.css?v=20260915-1">
+  <link rel="stylesheet" href="/static/year_review.css?v=20261224-10">
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+</head>
+<body class="year-review">
+  <main class="year-shell">
+    <header class="year-header">
+      <a class="year-back" href="/">← Главная</a>
+      <span class="year-status">Предпросмотр</span>
+    </header>
+
+    <section class="year-hero" aria-labelledby="yearTitle">
+      <div>
+        <p class="year-brand">OMG VR • ИТОГИ ГОДА</p>
+        <h1 id="yearTitle"><span class="year-title-date">2026</span></h1>
+        <p id="yearPeriod" class="year-period"></p>
+      </div>
+      <img class="year-mascot" src="/static/year_helmet.svg" alt="">
+    </section>
+
+    <p id="yearMessage" class="year-message" role="status">Загружаем итоги…</p>
+
+    <div id="yearContent" hidden>
+      <nav class="year-switch" aria-label="Какие итоги показать">
+        <button type="button" class="year-choice" data-view="team" aria-pressed="true" aria-controls="yearTeam">Награды</button>
+        <button type="button" class="year-choice" data-view="stats" aria-pressed="false" aria-controls="yearStats">Команда</button>
+        <button type="button" class="year-choice" data-view="personal" aria-pressed="false" aria-controls="yearPersonal">Мои итоги</button>
+      </nav>
+
+      <section id="yearTeam" class="year-view" aria-label="Награды команды">
+        <section id="yearAwardsPanel" class="year-panel" hidden>
+          <h2>Золотой шлем</h2>
+          <p class="year-caption">Аплодируем! Контроллеры лучше отложить.</p>
+          <div id="awardGroups" class="year-groups" role="group" aria-label="Категории номинаций"></div>
+          <h3 class="year-subtitle" id="awardHeading" aria-live="polite"></h3>
+          <ul id="yearAwards" class="year-awards"></ul>
+          <table id="yearCollection" class="year-collection" hidden>
+            <caption>Коллекция команды</caption>
+            <thead><tr>
+              <th scope="col">Кто</th>
+              <th scope="col" aria-label="Алмаз">💎</th>
+              <th scope="col" aria-label="Золото">🥇</th>
+              <th scope="col" aria-label="Серебро">🥈</th>
+              <th scope="col" aria-label="Бронза">🥉</th>
+            </tr></thead>
+            <tbody></tbody>
+          </table>
+        </section>
+      </section>
+
+      <section id="yearStats" class="year-view" aria-label="Итоги команды" hidden>
+        <h2 class="year-section">Наш год в цифрах</h2>
+        <p id="teamPeriod" class="year-caption"></p>
+        <div id="teamMetrics" class="year-metrics"></div>
+        <p id="teamShiftPeriod" class="year-caption year-shift-period" hidden></p>
+        <div class="year-columns">
+          <section class="year-panel">
+            <h2>Брони по клубам</h2>
+            <ol id="yearClubs" class="year-rank"></ol>
+          </section>
+          <section class="year-panel">
+            <h2>Во что залипали в Steam</h2>
+            <p id="steamPeriod" class="year-caption"></p>
+            <ol id="yearGames" class="year-rank"></ol>
+          </section>
+        </div>
+      </section>
+
+      <section id="yearPersonal" class="year-view" aria-label="Мои итоги" hidden>
+        <p id="personalMessage" class="year-message" hidden></p>
+        <section id="personalAward" class="year-personal-award" aria-labelledby="personalAwardTitle" hidden>
+          <span class="year-award-icon" aria-hidden="true">✦</span>
+          <div>
+            <p class="year-award-label">Твоя номинация</p>
+            <h2 id="personalAwardTitle"></h2>
+            <p id="personalAwardResult"></p>
+            <p id="personalAwardNote" hidden></p>
+          </div>
+        </section>
+        <div id="personalGroups" class="year-groups" role="group" aria-label="Мои показатели" hidden></div>
+        <div id="personalMetrics" class="year-view"></div>
+        <p id="personalShiftPeriod" class="year-caption year-shift-period" hidden></p>
+      </section>
+    </div>
+  </main>
+  <script src="/static/app_ux.js?v=20261123-1"></script>
+  <script src="/static/year_review.js?v=20261224-10"></script>
+</body>
+</html>

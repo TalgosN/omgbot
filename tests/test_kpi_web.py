@@ -74,6 +74,44 @@ class KpiWebTest(unittest.TestCase):
         kpi_web._employee_preview_sessions.clear()
         self.membership_patch.stop()
 
+    def test_year_review_requires_owner_and_returns_only_current_profile(self):
+        with tempfile.TemporaryDirectory() as folder:
+            snapshot = Path(folder) / 'year.json'
+            team = {'forms': 6254, 'shifts': 1199, 'shift_period': {'source': 'OMG Shift'}}
+            tester = {'reviews': 12, 'award': {'title': 'Тёплый приём', 'result': '12 отзывов'}}
+            another = {'reviews': 88, 'award': {'title': 'Любимец гостей', 'result': '88 отзывов'}}
+            snapshot.write_text(json.dumps({
+                'as_of': '2026-12-20',
+                'team': team,
+                'employees': {'tester': tester, 'another': another},
+            }), encoding='utf-8')
+            with (
+                patch.object(kpi_web, 'YEAR_REVIEW_PREVIEW_PATH', str(snapshot)),
+                patch.object(kpi_web, 'TELEGRAM_API_KEY', BOT_TOKEN),
+                patch.object(kpi_web, 'get_user', return_value=user(kpi_web.ROLE_EMPLOYEE)) as get_user,
+            ):
+                self.assertEqual(self.client.get('/api/year-review').status_code, 401)
+                self.assertEqual(self.client.get('/api/year-review', headers=self.headers).status_code, 403)
+                get_user.return_value = user(kpi_web.ROLE_OWNER)
+                response = self.client.get('/api/year-review?login=another', headers=self.headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.headers['Cache-Control'], 'no-store')
+                self.assertEqual(response.get_json(), {
+                    'as_of': '2026-12-20',
+                    'team': team,
+                    'personal': tester,
+                })
+                with patch.object(kpi_web, '_preview_session', return_value={'employee_login': '@another'}):
+                    with patch.object(kpi_web, '_preview_employee', return_value={
+                        **user(kpi_web.ROLE_EMPLOYEE), 'login': '@another',
+                    }):
+                        response = self.client.get('/api/year-review', headers=self.headers)
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.get_json()['personal'], another)
+
+                snapshot.write_text('{}', encoding='utf-8')
+                self.assertEqual(self.client.get('/api/year-review', headers=self.headers).status_code, 503)
+
     def _preview_database(self, path):
         conn = sqlite3.connect(path)
         try:

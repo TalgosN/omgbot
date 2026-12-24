@@ -1,0 +1,14 @@
+These previews reuse the typography already referenced by OMG KPI.
+
+Furore: https://fonts.cdnfonts.com/css/furore
+Original resource: https://fonts.cdnfonts.com/s/160/Furore.woff
+Converted to WOFF2 without removing the embedded copyright metadata.
+Copyright (c) 2009 by Daniel Pouzeot, Jovanny Lemonad. All rights reserved.
+No additional licensing rights are asserted by these previews.
+
+Montserrat: https://fonts.google.com/specimen/Montserrat
+Downloaded from the public Google Fonts CSS API as variable WOFF2, including
+separate Cyrillic and Latin resources. Embedded font metadata is preserved.
+SIL Open Font License: https://openfontlicense.org/
+
+All three concept pages use local font resources; no runtime font CDN is used.

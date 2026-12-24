@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 210" fill="none">
+  <defs>
+    <linearGradient id="gold" x2=".28" y2="1">
+      <stop stop-color="#fff5a6"/><stop offset=".45" stop-color="#ffdc68"/><stop offset="1" stop-color="#ed8235"/>
+    </linearGradient>
+    <linearGradient id="rim" x2=".55" y2="1">
+      <stop stop-color="#fff"/><stop offset=".42" stop-color="#eee2ff"/>
+      <stop offset=".78" stop-color="#b5a4ff"/><stop offset="1" stop-color="#8064de"/>
+    </linearGradient>
+    <linearGradient id="glass" x2=".55" y2="1">
+      <stop stop-color="#645195"/><stop offset=".5" stop-color="#2a1b50"/><stop offset="1" stop-color="#100c2b"/>
+    </linearGradient>
+    <path id="star" d="M0-15Q2-2 12 0Q2 2 0 15Q-2 2-12 0Q-2-2 0-15Z"/>
+  </defs>
+  <use href="#star" x="30" y="58" fill="#ffdf81"/>
+  <use href="#star" x="207" y="43" fill="#fff"/>
+  <use href="#star" x="185" y="184" fill="#90ffe3"/>
+  <circle cx="221" cy="97" r="3" fill="#abfff6"/>
+  <circle cx="51" cy="177" r="4" fill="#ffb5ce"/>
+  <g transform="rotate(10 120 108)" stroke-linejoin="round">
+    <path d="M81 75 70 28l29 18 17-34 20 33 28-23-6 52" fill="url(#gold)" stroke="#ffed9c" stroke-width="4"/>
+    <path d="m117 35 7 11-7 10-7-10Z" fill="#a14adb"/>
+    <g fill="#ffe986"><circle cx="70" cy="28" r="5"/><circle cx="116" cy="12" r="6"/><circle cx="164" cy="22" r="5"/></g>
+    <rect x="17" y="93" width="207" height="53" rx="17" fill="#8460da"/>
+    <rect x="18" y="91" width="205" height="43" rx="14" fill="url(#rim)"/>
+    <rect x="32" y="68" width="177" height="109" rx="42" fill="#3c287f"/>
+    <rect x="29" y="60" width="179" height="108" rx="42" fill="url(#rim)" stroke="#f4eaff" stroke-width="2"/>
+    <rect x="39" y="70" width="158" height="86" rx="34" fill="url(#glass)" stroke="#7353bd" stroke-width="3"/>
+    <path d="M52 105q3-24 30-25h42" stroke="#fff" opacity=".32" stroke-width="5" stroke-linecap="round"/>
+    <path d="M84 103v16m66-16v16m-45 3q12 19 24 0" stroke="#80ffe0" stroke-width="8" stroke-linecap="round"/>
+    <path d="M68 126h7m84 0h7" stroke="#ff99cf" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>

@@ -12,11 +12,13 @@ import threading
 import time
 import uuid
 from datetime import UTC, date, datetime, timedelta
+from contextlib import closing
 from functools import wraps
 from urllib.parse import parse_qsl
 from zoneinfo import ZoneInfo
 
 import telebot
+import shift_attendance
 from flask import (
     Flask,
     g,
@@ -136,6 +138,7 @@ from task_analytics import (
 
 DB_PATH = 'db/omgbot.sql'
 STATIC_DIR = os.path.join(os.path.dirname(__file__), 'kpi_static')
+YEAR_REVIEW_PREVIEW_PATH = 'data/year_review_preview.json'
 AUTH_MAX_AGE_SECONDS = int(os.getenv('KPI_WEBAPP_AUTH_MAX_AGE', '86400'))
 OMG_SHIFT_URL = os.getenv(
     'OMG_SHIFT_URL',
@@ -1047,6 +1050,9 @@ def _live_user_shifts(login, date_from, date_to):
                     'duration': duration,
                     'start': start,
                     'end': end,
+                    'shift_id': raw_shift.get('id'),
+                    'employee_id': raw_shift.get('employeeId'),
+                    'club_id': raw_shift.get('clubId'),
                     'schedule_source': 'omg_shift',
                 })
     return shifts
@@ -1300,7 +1306,7 @@ def _shift_report_candidate_shifts(login, current, include_previous=False):
 
 
 def _select_shift_report_test_shift(
-    login, action=None, now=None, requested_club=None,
+    login, action=None, now=None, requested_club=None, *, shift_id=None, choices=False,
 ):
     current = now or datetime.now(ZoneInfo('Europe/Moscow'))
     today = current.date().isoformat()
@@ -1330,6 +1336,10 @@ def _select_shift_report_test_shift(
             if str(shift.get('club') or '').strip().casefold() == normalized_request
             or _shift_report_test_club(shift.get('club'))[0] == requested_club
         ]
+    if choices:
+        return [shift for shift in shifts if shift.get('shift_id')]
+    if shift_id:
+        shifts = [shift for shift in shifts if str(shift.get('shift_id')) == shift_id]
     if not shifts:
         return None
 
@@ -1410,6 +1420,15 @@ def _initialize_shift_report_schema(db_path=DB_PATH):
     try:
         with conn:
             conn.execute('BEGIN IMMEDIATE')
+            conn.execute(
+                '''CREATE TABLE IF NOT EXISTS shift_webapp_attendance (
+                       run_id TEXT PRIMARY KEY, telegram_id TEXT NOT NULL,
+                       shift_id TEXT NOT NULL, employee_id TEXT NOT NULL,
+                       club_id TEXT NOT NULL, action TEXT NOT NULL,
+                       request_id TEXT NOT NULL, telegram_url TEXT,
+                       confirmed_at TEXT
+                   )'''
+            )
             conn.execute(
                 '''CREATE TABLE IF NOT EXISTS shift_webapp_runs (
                        id TEXT PRIMARY KEY,
@@ -1602,9 +1621,11 @@ def _require_current_shift_report(scenario):
         if not _shift_report_test_club(scenario['club'])[1]:
             raise ValueError('Выбранный клуб больше не доступен')
         return
+    shift_id = scenario['shift'].get('shift_id') if shift_attendance.enabled() else None
     current = _shift_report_test_scenario(
         scenario['action'],
         requested_club=scenario['club'] if scenario['shift'].get('manual') else None,
+        **({'shift_id': str(shift_id)} if shift_id else {}),
     )
     if (
         current['club'] != scenario['club']
@@ -1709,7 +1730,7 @@ def _is_legacy_cleanliness_screenshot(action, question):
 
 
 def _shift_report_test_scenario(
-    action, variant_index=None, now=None, requested_club=None,
+    action, variant_index=None, now=None, requested_club=None, *, shift_id=None,
 ):
     if action not in SHIFT_ACTIONS:
         raise ValueError('Выберите открытие или закрытие')
@@ -1720,7 +1741,10 @@ def _shift_report_test_scenario(
     )
     shift = None if emergency_manual else _select_shift_report_test_shift(
         _actor_login(), action=action, now=now, requested_club=requested_club,
+        **({'shift_id': shift_id} if shift_id else {}),
     )
+    if shift_id and not shift:
+        raise ValueError('Выбранная смена больше недоступна в OMG Shift.')
     manual_club = None
     if (
         not shift
@@ -1926,7 +1950,7 @@ def _start_shift_report_run(scenario, run_id, early_confirmed=False):
             ).fetchone()[0]
             conn.execute(
                 'UPDATE shift_webapp_runs SET arrival_at=?, previous_status=? WHERE id=?',
-                (arrival or started_at, status_row['status'], run_id),
+                (scenario.get('attendance_marked_at') or arrival or started_at, status_row['status'], run_id),
             )
             conn.commit()
             run = dict(conn.execute(
@@ -3969,6 +3993,11 @@ def index():
     return send_from_directory(STATIC_DIR, 'home.html')
 
 
+@app.get('/year-review')
+def year_review_index():
+    return send_from_directory(STATIC_DIR, 'year_review.html')
+
+
 @app.get('/kpi')
 def kpi_index():
     return send_from_directory(STATIC_DIR, 'index.html')
@@ -4209,6 +4238,10 @@ def api_home():
         'role': role,
         'upcoming_shifts': [],
         'personal_kpi': None,
+        'year_review_preview': (
+            int(g.kpi_actual_user['status']) == ROLE_OWNER
+            and os.path.isfile(YEAR_REVIEW_PREVIEW_PATH)
+        ),
         'shift_tasks': (
             _active_shift_task_summary(g.kpi_user)
             if role < ROLE_MANAGER else None
@@ -4241,6 +4274,25 @@ def api_home():
             team_rows,
             _problem_counts_by_club(),
         )
+    return jsonify(payload)
+
+
+@app.get('/api/year-review')
+@require_user
+def api_year_review():
+    if int(g.kpi_actual_user['status']) != ROLE_OWNER:
+        return jsonify({'error': 'Тестовый просмотр доступен владельцу.'}), 403
+    try:
+        with open(YEAR_REVIEW_PREVIEW_PATH, encoding='utf-8') as source:
+            snapshot = json.load(source)
+        payload = {
+            'as_of': snapshot['as_of'],
+            'team': snapshot['team'],
+            'personal': snapshot['employees'].get(_shift_login_key(_actor_login())),
+        }
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        return jsonify({'error': 'Срез итогов года пока недоступен.'}), 503
+
     return jsonify(payload)
 
 
@@ -4664,6 +4716,7 @@ def api_shift_test_scenario():
     run_id = str(request.args.get('run_id') or '').strip()
     preview_mode = bool(g.kpi_preview)
     current = _effective_now()
+    shift_id = str(request.args.get('shift_id') or '').strip()
     if run_id and not preview_mode:
         scenario = _shift_report_run_scenario(run_id)
         if scenario:
@@ -4688,8 +4741,24 @@ def api_shift_test_scenario():
             ),
             'clubs': clubs,
         })
+    selected = None
+    if shift_attendance.enabled() and not preview_mode and not SHIFT_MANUAL_CLUB_MODE:
+        options = _select_shift_report_test_shift(
+            _actor_login(), action=action, now=current, requested_club=requested_club, choices=True,
+        )
+        if shift_id:
+            selected = next((shift for shift in options if str(shift['shift_id']) == shift_id), None)
+            if selected is None:
+                raise ValueError('Выбранная смена больше недоступна в OMG Shift.')
+        elif len(options) > 1:
+            return jsonify({'action': action, 'shift_choices': [
+                {key: shift[key] for key in ('shift_id', 'date', 'club', 'start', 'end')}
+                for shift in options
+            ]})
     scenario = None if preview_mode else _latest_shift_report_run_scenario(
-        action, requested_club=requested_club, now=current,
+        action, requested_club=(
+            _shift_report_test_club(selected['club'])[0] if selected else requested_club
+        ), now=current, shift=selected,
     )
     if scenario:
         return jsonify(scenario)
@@ -4715,6 +4784,7 @@ def api_shift_test_scenario():
         variant_index=variant if variant not in (None, '') else None,
         now=current,
         requested_club=requested_club,
+        **({'shift_id': str(selected['shift_id'])} if selected else {}),
     )
     if preview_mode:
         scenario['production_mode'] = False
@@ -4804,6 +4874,141 @@ def api_shift_cancel():
             _shift_report_submitting.discard(actor)
 
 
+_shift_attendance_lock = threading.Lock()
+
+
+def _shift_attendance_identity(scenario):
+    shift = scenario['shift']
+    if not shift.get('shift_id') and not shift.get('manual'):
+        # Отчёты, начатые до обновления, ещё не содержат ID смены.
+        current = _select_shift_report_test_shift(
+            _actor_login(), action=scenario['action'], requested_club=scenario['club'],
+        )
+        if current and all(current.get(key) == shift.get(key) for key in ('date', 'start', 'end')):
+            shift = current
+    identity = {
+        'telegram_id': str(g.kpi_actual_user['chatid']),
+        'shift_id': str(shift.get('shift_id') or ''),
+        'employee_id': str(shift.get('employee_id') or ''),
+        'club_id': str(shift.get('club_id') or ''),
+        'action': scenario['action'],
+    }
+    if not all(identity.values()) or not identity['telegram_id'].isdecimal():
+        raise ValueError('Не удалось определить смену для отметки в Shift. Проверьте расписание.')
+    return identity
+
+
+def _shift_attendance_record(conn, run_id, identity):
+    record = conn.execute(
+        'SELECT * FROM shift_webapp_attendance WHERE run_id=?', (run_id,),
+    ).fetchone()
+    if record and any(record[key] != value for key, value in identity.items()):
+        raise ValueError('Проверка Shift относится к другой смене или сотруднику.')
+    return record
+
+
+def _require_shift_attendance(run_id, scenario):
+    if not shift_attendance.enabled():
+        return None
+    _initialize_shift_report_schema(DB_PATH)
+    with closing(sqlite3.connect(DB_PATH)) as conn:
+        conn.row_factory = sqlite3.Row
+        record = _shift_attendance_record(conn, run_id, _shift_attendance_identity(scenario))
+    if not record or not record['confirmed_at']:
+        raise ValueError('Сначала подтвердите отметку в Shift.')
+    return record['confirmed_at']
+
+
+def _validate_shift_attendance(result, identity, request_id=None):
+    for api_key, local_key in (
+        ('shiftId', 'shift_id'), ('employeeId', 'employee_id'), ('clubId', 'club_id'),
+        ('action', 'action'),
+    ):
+        if str(result.get(api_key)) != identity[local_key]:
+            raise RuntimeError('Shift вернул отметку для другой смены или сотрудника.')
+    if (
+        not result.get('requestId') or (request_id and result['requestId'] != request_id)
+        or ('telegramUserId' in result and str(result['telegramUserId']) != identity['telegram_id'])
+    ):
+        raise RuntimeError('Shift вернул данные другого запроса отметки.')
+    if result.get('status') not in {'pending', 'confirmed', 'expired'}:
+        raise RuntimeError('Shift вернул неизвестный статус отметки.')
+
+
+@app.post('/api/shift-test/attendance')
+@require_user
+def api_shift_test_attendance():
+    if not shift_attendance.enabled():
+        return jsonify({'status': 'disabled'})
+    payload = request.get_json(silent=True) or {}
+    run_id = str(payload.get('run_id') or '')
+    action = str(payload.get('action') or '')
+    if not re.fullmatch(r'[A-Za-z0-9._:-]{8,180}', run_id) or action not in SHIFT_ACTIONS:
+        raise ValueError('Не удалось определить отчёт для отметки Shift.')
+    scenario = _shift_report_run_scenario(run_id)
+    if not scenario:
+        if action != 'open' or payload.get('variant_index') is None:
+            raise ValueError('Начало отчёта не найдено.')
+        scenario = _shift_report_test_scenario(
+            action, variant_index=payload['variant_index'],
+            requested_club=str(payload.get('club') or '').strip() or None,
+            shift_id=str(payload.get('shift_id') or '') or None,
+        )
+    if scenario['action'] != action or scenario['version'] != payload.get('version'):
+        raise ValueError('Отметка относится к другому отчёту.')
+    if scenario.get('completed'):
+        return jsonify({'status': 'confirmed'})
+    _require_current_shift_report(scenario)
+    identity = _shift_attendance_identity(scenario)
+    try:
+        with _shift_attendance_lock, closing(sqlite3.connect(DB_PATH)) as conn, conn:
+            conn.row_factory = sqlite3.Row
+            record = _shift_attendance_record(conn, run_id, identity)
+            if record and record['confirmed_at']:
+                return jsonify({'status': 'confirmed'})
+            result = None
+            if record:
+                result = shift_attendance.status(record['request_id'])
+                _validate_shift_attendance(result, identity, record['request_id'])
+            if result is None or result['status'] == 'expired':
+                if payload.get('begin') is not True:
+                    return jsonify({'status': 'expired'})
+                bot_id = str(TELEGRAM_API_KEY or '').partition(':')[0]
+                if bot_id != '6942615682':
+                    raise RuntimeError('Для отметок Shift настроен другой Telegram-бот.')
+                result = shift_attendance.begin(
+                    int(identity['telegram_id']), identity['shift_id'], action, int(bot_id),
+                )
+                _validate_shift_attendance(result, identity)
+            marked_at = None
+            telegram_url = None
+            if result['status'] == 'confirmed':
+                try:
+                    marked = datetime.fromisoformat(str(result.get('markedAt') or ''))
+                    if marked.tzinfo is None:
+                        raise ValueError('missing timezone')
+                    marked_at = marked.astimezone(ZoneInfo('Europe/Moscow')).strftime('%Y-%m-%d %H:%M:%S')
+                except ValueError as error:
+                    raise RuntimeError('Shift не передал время подтверждённой отметки.') from error
+            if result['status'] == 'pending':
+                if record and record['request_id'] == result['requestId']:
+                    telegram_url = record['telegram_url']
+                else:
+                    telegram_url = shift_attendance.checked_url(result)
+            conn.execute(
+                '''INSERT INTO shift_webapp_attendance (
+                       run_id, telegram_id, shift_id, employee_id, club_id, action,
+                       request_id, telegram_url, confirmed_at
+                   ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(run_id) DO UPDATE SET request_id=excluded.request_id,
+                       telegram_url=excluded.telegram_url, confirmed_at=excluded.confirmed_at''',
+                (run_id, *identity.values(), result['requestId'], telegram_url, marked_at),
+            )
+        return jsonify({'status': result['status'], 'telegramUrl': telegram_url})
+    except RuntimeError as error:
+        return jsonify({'error': str(error)}), 502
+
+
 @app.post('/api/shift-test/start')
 @require_user
 def api_shift_test_start():
@@ -4835,16 +5040,21 @@ def api_shift_test_start():
     if payload.get('variant_index') is None:
         raise ValueError('В отчёте отсутствует набор сценария')
     scenario = _shift_report_run_scenario(run_id)
+    new_run = scenario is None
     if scenario is None:
         scenario = _shift_report_test_scenario(
             action,
             variant_index=payload.get('variant_index'),
             requested_club=str(payload.get('club') or '').strip() or None,
+            **({'shift_id': str(payload['shift_id'])}
+               if shift_attendance.enabled() and payload.get('shift_id') else {}),
         )
     if str(payload.get('version') or '') != scenario['version']:
         raise ValueError('Сценарий смены изменился. Начните заново')
     try:
         _require_current_shift_report(scenario)
+        if new_run and action == 'open':
+            scenario['attendance_marked_at'] = _require_shift_attendance(run_id, scenario)
         result = _start_shift_report_run(
             scenario,
             run_id,
@@ -4918,6 +5128,8 @@ def api_shift_test_submit():
         return jsonify({'sent': True, 'completed': True, 'already_completed': True})
     if not scenario.get('submission_started'):
         _require_current_shift_report(scenario)
+        if action == 'close':
+            _require_shift_attendance(payload['run_id'], scenario)
     if scenario.get('cancelled'):
         raise ValueError('Отчёт отменён')
     answers, photos, cleanliness_photos = _shift_report_test_data(

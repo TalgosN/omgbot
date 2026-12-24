@@ -347,6 +347,7 @@ async function load() {
     window.OmgDesktop?.setUser(me);
     document.querySelector('main').classList.toggle('home-management', Boolean(data.management));
     $('#userBadge').textContent = me.role_name;
+    $('#yearReviewLink').hidden = !data.year_review_preview;
     $('#welcomeTitle').textContent = `Привет, ${me.name}`;
     $('#welcomeDate').textContent = new Intl.DateTimeFormat('ru-RU', {
       day: 'numeric', month: 'long', year: 'numeric',

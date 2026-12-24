@@ -45,6 +45,16 @@ button, input, select, textarea { font: inherit; }
 .welcome { margin: 30px 0 14px; }
 .welcome h1 { margin: 5px 0; font-size: clamp(26px, 8vw, 42px); letter-spacing: -.045em; }
 .welcome-date, .eyebrow { margin: 0; color: var(--muted); font-size: 9px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.year-review-link:not([hidden]) { display:flex; align-items:center; justify-content:space-between; gap:14px; min-height:82px; margin:0 0 15px; padding:16px 19px; border:1px solid rgba(255,255,255,.2); border-radius:20px; color:#fff; background:radial-gradient(circle at 8% 50%,#8255d6,transparent 42%),linear-gradient(115deg,#492881,#291952); text-decoration:none; box-shadow:0 12px 27px rgba(48,29,100,.18); }
+.year-review-link strong,.year-review-link small { display:block; }
+.year-review-link::before { content:''; flex:none; width:clamp(54px,16vw,86px); aspect-ratio:1; background:url('/static/year_helmet.svg') center/contain no-repeat; }
+@media (max-width:400px) { .year-review-link:not([hidden]) { gap:8px; padding:12px; } }
+.year-review-link strong { font-size:clamp(18px,5.5vw,25px); letter-spacing:-.03em; }
+.year-review-link small { margin-top:5px; color:#e4d7fa; font-size:11px; line-height:1.35; }
+.year-review-link-action { display:flex; flex:none; align-items:center; gap:8px; color:#f1e9ff; font-size:11px; font-weight:800; }
+.year-review-link-action b { display:grid; width:34px; height:34px; place-items:center; border-radius:50%; color:#2b1d49; background:#ffdc91; font-size:19px; }
+.year-review-link:focus-visible { outline:3px solid var(--purple); outline-offset:3px; }
+@media (min-width:1024px) { .home-shell > .year-review-link { order:2; margin-bottom:0; } }
 .section-heading { margin: 25px 0 11px; }
 .section-heading.compact { margin-top: 17px; }
 .section-heading h2 { margin: 3px 0 0; font-size: 19px; }

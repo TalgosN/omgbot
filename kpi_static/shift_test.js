@@ -321,6 +321,7 @@ function setWorkflowStep(step) {
 
 function renderOwnerClubSelection(selection) {
   const closing = selection.action === 'close';
+  const shifts = selection.shift_choices;
   $('#pageTitle').textContent = closing ? 'ЗАКРЫТИЕ СМЕНЫ' : 'ОТКРЫТИЕ СМЕНЫ';
   $('#pageDescription').textContent = selection.manual_club_mode
     ? 'Аварийный режим · выберите клуб вручную'
@@ -331,21 +332,29 @@ function renderOwnerClubSelection(selection) {
   $('#clubSelectionDescription').textContent = selection.manual_club_mode
     ? 'OMG Shift временно недоступен. Выберите клуб, в котором вы сейчас работаете.'
     : 'Сегодня у вас нет смены. Выберите клуб, статус которого нужно изменить.';
+  if (shifts) {
+    $('#pageDescription').textContent = 'Выберите смену для отметки';
+    $('#clubSelectionEyebrow').textContent = 'OMG Shift';
+    $('#clubSelectionDescription').textContent = 'Выберите время и клуб нужной смены.';
+  }
   const clubList = $('#ownerClubList');
   clubList.replaceChildren();
-  selection.clubs.forEach((clubName) => {
+  (shifts || selection.clubs).forEach((choice) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.textContent = clubName;
+    button.textContent = shifts
+      ? `${choice.club} · ${choice.date} · ${choice.start}–${choice.end}`
+      : choice;
     button.addEventListener('click', async () => {
       const buttons = [...clubList.querySelectorAll('button')];
       buttons.forEach((item) => { item.disabled = true; });
       button.classList.add('loading');
       try {
-        runtime.scenario = await fetchScenario(null, clubName);
+        runtime.scenario = shifts
+          ? await fetchScenario(null, choice.club, '', choice.shift_id)
+          : await fetchScenario(null, choice);
         setPageCopy();
-        createDraft();
-        renderInitialStage();
+        await restoreReportDraft(loadLocalDraft());
       } catch (error) {
         toast(error.message, true);
         button.classList.remove('loading');
@@ -933,6 +942,7 @@ function createDraft() {
     club: scenario.club,
     variant_index: scenario.variant_index,
     version: scenario.version,
+    shift_id: scenario.shift.shift_id || null,
     stage: 'checklist',
     photo_phase: scenario.action === 'close' && cleanlinessQuestions().length
       ? 'cleanliness'
@@ -965,6 +975,7 @@ function compatibleDraft(draft) {
     && draft.user_login === scenario.user_login
     && draft.date === scenario.shift.date
     && draft.club === scenario.club
+    && (!draft.shift_id || String(draft.shift_id) === String(scenario.shift.shift_id))
     && Number(draft.variant_index) === scenario.variant_index
     && draft.version === scenario.version
     && typeof draft.answers === 'object'
@@ -973,17 +984,18 @@ function compatibleDraft(draft) {
     && ['cleanliness', 'shift'].includes(draft.photo_phase);
 }
 
-async function fetchScenario(variant = null, club = '', runId = '') {
+async function fetchScenario(variant = null, club = '', runId = '', shiftId = '') {
   const query = new URLSearchParams({ action: runtime.action });
   if (variant !== null && variant !== undefined) query.set('variant', variant);
   if (club) query.set('club', club);
   if (runId) query.set('run_id', runId);
+  if (shiftId) query.set('shift_id', shiftId);
   return api(`/api/shift-test/scenario?${query}`);
 }
 
 async function startFreshScenario() {
   const response = await fetchScenario();
-  if (response.requires_club_selection) {
+  if (response.requires_club_selection || response.shift_choices) {
     runtime.scenario = null;
     renderOwnerClubSelection(response);
     return;
@@ -1017,6 +1029,84 @@ function continueAfterStart() {
   else startPhotoPhase();
 }
 
+let attendanceTimer;
+let attendanceChecking = false;
+
+async function requestAttendance(draft, begin) {
+  return api('/api/shift-test/attendance', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      run_id: draft.id, action: draft.action, club: draft.club,
+      shift_id: runtime.scenario.shift.shift_id,
+      variant_index: runtime.scenario.variant_index,
+      version: runtime.scenario.version, begin,
+    }),
+  });
+}
+
+function scheduleAttendanceCheck(delay = 4000) {
+  clearTimeout(attendanceTimer);
+  if (runtime.draft?.attendance_pending) {
+    attendanceTimer = setTimeout(checkAttendanceOnReturn, delay);
+  }
+}
+
+async function checkAttendanceOnReturn() {
+  const draft = runtime.draft;
+  if (!draft?.attendance_pending || attendanceChecking) return;
+  if (document.hidden || runtime.starting || runtime.submitting) {
+    scheduleAttendanceCheck();
+    return;
+  }
+  attendanceChecking = true;
+  let delay = 4000;
+  try {
+    const result = await requestAttendance(draft, false);
+    if (runtime.draft !== draft) return;
+    if (result.status === 'confirmed' || result.status === 'disabled') {
+      draft.attendance_pending = false;
+      saveDraft();
+      if ($('#resumeDialog').open) {
+        $('#resumeDialog').close();
+        renderSavedStage();
+      }
+      if (draft.action === 'open') await beginShift();
+      else await submitReport();
+    } else if (result.status === 'expired') {
+      draft.attendance_pending = false;
+      saveDraft();
+      toast('Проверка Shift истекла. Нажмите кнопку ещё раз.', true);
+    }
+  } catch (error) {
+    delay = 10000;
+    if (runtime.draft === draft && !document.hidden) toast(error.message, true);
+  } finally {
+    attendanceChecking = false;
+    scheduleAttendanceCheck(delay);
+  }
+}
+
+async function attendanceReady() {
+  if (runtime.scenario.preview_mode) return true;
+  const draft = runtime.draft;
+  const result = await requestAttendance(draft, true);
+  if (result.status === 'confirmed' || result.status === 'disabled') return true;
+  if (result.status !== 'pending' || !result.telegramUrl) {
+    throw new Error('Проверка Shift недоступна. Повторите попытку.');
+  }
+  if (typeof tg?.openTelegramLink !== 'function') {
+    throw new Error('Откройте Виарыч в актуальной версии Telegram.');
+  }
+  draft.attendance_pending = true;
+  saveDraft();
+  tg.openTelegramLink(result.telegramUrl);
+  scheduleAttendanceCheck();
+  return false;
+}
+
+tg?.onEvent?.('activated', () => scheduleAttendanceCheck(0));
+
 async function beginShift(earlyConfirmed = false) {
   if (runtime.draft.started_at) {
     continueAfterStart();
@@ -1035,6 +1125,7 @@ async function beginShift(earlyConfirmed = false) {
   button.textContent = 'Начинаем…';
   runtime.starting = true;
   try {
+    if (runtime.draft.action === 'open' && !(await attendanceReady())) return;
     const result = await api('/api/shift-test/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1042,6 +1133,7 @@ async function beginShift(earlyConfirmed = false) {
         run_id: runtime.draft.id,
         action: runtime.scenario.action,
         club: runtime.scenario.club,
+        shift_id: runtime.scenario.shift.shift_id,
         variant_index: runtime.scenario.variant_index,
         version: runtime.scenario.version,
         early_confirmed: earlyConfirmed,
@@ -1124,6 +1216,8 @@ async function submitReport() {
       if (!record?.blob) throw new Error(`Не найдена фотография: ${question.text}`);
       form.append('photos', record.blob, `${question.id}.jpg`);
     }
+    if (runtime.draft.action === 'close' && !runtime.scenario.submission_started
+        && !(await attendanceReady())) return;
     await uploadForm('/api/shift-test/submit', form, (progress) => {
       button.textContent = progress < 100
         ? `Загружаем фотографии · ${progress}%`
@@ -1464,6 +1558,7 @@ window.addEventListener('pagehide', () => {
   releaseBatchReviewUrls();
 });
 document.addEventListener('visibilitychange', () => {
+  if (!document.hidden) scheduleAttendanceCheck(0);
   if (document.hidden && !runtime.stream) runtime.cameraRequest += 1;
   if (document.hidden && runtime.stream) {
     stopCamera();
@@ -1562,7 +1657,18 @@ async function initialize() {
   runtime.photoDatabase = await openPhotoDatabase();
   let localDraft = loadLocalDraft();
   await renderOldReports();
-  runtime.scenario = await fetchScenario();
+  if (localDraft?.attendance_pending || localDraft?.shift_id) {
+    try {
+      runtime.scenario = await fetchScenario(
+        localDraft.variant_index, localDraft.club, localDraft.id, localDraft.shift_id,
+      );
+    } catch (error) {
+      if (localDraft.attendance_pending) throw error;
+      runtime.scenario = await fetchScenario();
+    }
+  } else {
+    runtime.scenario = await fetchScenario();
+  }
   if (localDraft && !runtime.scenario.run_id && runtime.scenario.shift
       && localDraft.user_login === runtime.scenario.user_login
       && localDraft.club === runtime.scenario.club
@@ -1582,13 +1688,17 @@ async function initialize() {
     localDraft = JSON.parse(localStorage.getItem(`${DRAFT_PREFIX}archive:${runtime.scenario.run_id}`) || 'null');
   }
   await renderOldReports();
-  if (runtime.scenario.requires_club_selection) {
+  if (runtime.scenario.requires_club_selection || runtime.scenario.shift_choices) {
     const selection = runtime.scenario;
     runtime.scenario = null;
     renderOwnerClubSelection(selection);
     return;
   }
   setPageCopy();
+  await restoreReportDraft(localDraft);
+}
+
+async function restoreReportDraft(localDraft) {
   $('#loadingCard').hidden = true;
 
   if (runtime.scenario.completed) {
@@ -1616,6 +1726,7 @@ async function initialize() {
   $('#resumeDescription').textContent = `${runtime.scenario.club}: ответов ${answered}, фотографий ${photos}. Черновик хранится только на этом устройстве.`;
   $('#discardDraft').hidden = false;
   $('#resumeDialog').showModal();
+  scheduleAttendanceCheck(0);
 }
 
 initialize().catch(showError);

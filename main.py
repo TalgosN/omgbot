@@ -258,6 +258,9 @@ def schedule_func(bot): # Не забудь передать bot!
         bot=bot,
         main_chat_id=CHATS['main_group'],
     )
+    from year_review import start_year_review_refresh
+    start_year_review_refresh()
+    schedule.every().hour.do(start_year_review_refresh)
     start_birthday_greetings_check(bot, CHATS['main_group'])
 
     # Вечный цикл
