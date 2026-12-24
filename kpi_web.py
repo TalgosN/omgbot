@@ -4238,10 +4238,7 @@ def api_home():
         'role': role,
         'upcoming_shifts': [],
         'personal_kpi': None,
-        'year_review_preview': (
-            int(g.kpi_actual_user['status']) == ROLE_OWNER
-            and os.path.isfile(YEAR_REVIEW_PREVIEW_PATH)
-        ),
+        'year_review_preview': os.path.isfile(YEAR_REVIEW_PREVIEW_PATH),
         'shift_tasks': (
             _active_shift_task_summary(g.kpi_user)
             if role < ROLE_MANAGER else None
@@ -4280,8 +4277,6 @@ def api_home():
 @app.get('/api/year-review')
 @require_user
 def api_year_review():
-    if int(g.kpi_actual_user['status']) != ROLE_OWNER:
-        return jsonify({'error': 'Тестовый просмотр доступен владельцу.'}), 403
     try:
         with open(YEAR_REVIEW_PREVIEW_PATH, encoding='utf-8') as source:
             snapshot = json.load(source)

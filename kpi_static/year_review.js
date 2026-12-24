@@ -188,7 +188,7 @@
         $('#personalShiftPeriod').hidden = !shiftPeriod || name !== 'Жизнь клуба';
       });
     } else {
-      $('#personalMessage').textContent = 'Для этого аккаунта в тестовом срезе нет личных результатов. Данные сотрудника можно посмотреть в режиме предпросмотра сотрудника.';
+      $('#personalMessage').textContent = 'Твоих личных итогов пока нет. Награды и результаты команды уже можно посмотреть.';
       $('#personalMessage').hidden = false;
     }
 

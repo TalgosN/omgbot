@@ -74,7 +74,7 @@ class KpiWebTest(unittest.TestCase):
         kpi_web._employee_preview_sessions.clear()
         self.membership_patch.stop()
 
-    def test_year_review_requires_owner_and_returns_only_current_profile(self):
+    def test_year_review_shares_team_with_all_roles_and_returns_only_current_profile(self):
         with tempfile.TemporaryDirectory() as folder:
             snapshot = Path(folder) / 'year.json'
             team = {'forms': 6254, 'shifts': 1199, 'shift_period': {'source': 'OMG Shift'}}
@@ -91,7 +91,18 @@ class KpiWebTest(unittest.TestCase):
                 patch.object(kpi_web, 'get_user', return_value=user(kpi_web.ROLE_EMPLOYEE)) as get_user,
             ):
                 self.assertEqual(self.client.get('/api/year-review').status_code, 401)
-                self.assertEqual(self.client.get('/api/year-review', headers=self.headers).status_code, 403)
+                for role in (kpi_web.ROLE_EMPLOYEE, kpi_web.ROLE_TECHNICIAN,
+                             kpi_web.ROLE_MANAGER, kpi_web.ROLE_OWNER):
+                    with self.subTest(role=role):
+                        get_user.return_value = user(role)
+                        response = self.client.get('/api/year-review?login=another', headers=self.headers)
+                        self.assertEqual(response.status_code, 200)
+                        self.assertEqual(response.get_json()['team'], team)
+                        self.assertEqual(response.get_json()['personal'], tester)
+                get_user.return_value = {**user(kpi_web.ROLE_EMPLOYEE), 'login': '@new'}
+                response = self.client.get('/api/year-review', headers=self.headers)
+                self.assertEqual(response.get_json()['team'], team)
+                self.assertIsNone(response.get_json()['personal'])
                 get_user.return_value = user(kpi_web.ROLE_OWNER)
                 response = self.client.get('/api/year-review?login=another', headers=self.headers)
                 self.assertEqual(response.status_code, 200)
@@ -111,6 +122,22 @@ class KpiWebTest(unittest.TestCase):
 
                 snapshot.write_text('{}', encoding='utf-8')
                 self.assertEqual(self.client.get('/api/year-review', headers=self.headers).status_code, 503)
+
+    def test_year_review_home_link_for_employee_follows_snapshot_availability(self):
+        with (
+            tempfile.TemporaryDirectory() as folder,
+            patch.object(kpi_web, 'YEAR_REVIEW_PREVIEW_PATH', str(Path(folder) / 'year.json')),
+            patch.object(kpi_web, 'TELEGRAM_API_KEY', BOT_TOKEN),
+            patch.object(kpi_web, 'get_user', return_value=user(kpi_web.ROLE_EMPLOYEE)),
+            patch.object(kpi_web, '_refresh_app_schedule'),
+            patch.object(kpi_web, '_shift_task_dashboard', return_value=None),
+            patch.object(kpi_web, '_active_shift_task_summary', return_value=None),
+            patch.object(kpi_web, '_upcoming_shifts', return_value=[]),
+            patch.object(kpi_web, 'calculate_monthly_kpi', return_value=[]),
+        ):
+            self.assertFalse(self.client.get('/api/home', headers=self.headers).get_json()['year_review_preview'])
+            (Path(folder) / 'year.json').write_text('{}', encoding='utf-8')
+            self.assertTrue(self.client.get('/api/home', headers=self.headers).get_json()['year_review_preview'])
 
     def _preview_database(self, path):
         conn = sqlite3.connect(path)
