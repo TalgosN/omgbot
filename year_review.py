@@ -163,32 +163,17 @@ def missing_schedule_rows(db, bounds):
 
 
 def read_forms():
-    from google.oauth2.service_account import Credentials
-    import pygsheets
+    from kpi import read_ank_table
 
-    credentials = Credentials.from_service_account_file(
-        'key/omgbot-430116-e9a4d9c69b7f.json',
-        scopes=['https://www.googleapis.com/auth/spreadsheets.readonly'],
-    )
-    client = pygsheets.authorize(custom_credentials=credentials)
-    spreadsheet = client.open_by_key('1vnBz3bKS9z6tfyBncFcUOVT4m0lyWiXdp9G4KNsYdOM')
-    worksheet = spreadsheet.worksheet_by_title('База Клиентов')
-    by_club = Counter()
-    clubs = worksheet.get_col(3, include_tailing_empty=True)
-    for index, cell in enumerate(worksheet.get_col(11, include_tailing_empty=False)[1:], 1):
-        value = str(cell or '').strip().replace('/', '.')
-        if not value:
-            continue
-        try:
-            day = datetime.strptime(value, '%d.%m.%Y').date()
-        except ValueError:
-            continue
-        if day.year == 2026:
-            club = str(clubs[index] or '').strip().replace('Мариэль', 'Марьино')
-            by_club[day.isoformat(), club] += 1
-    if not by_club:
-        raise ValueError('No dated 2026 forms returned')
-    return by_club
+    read_ank_table()
+    with readonly(Path('db/omgbot.sql')) as db:
+        return {
+            (day, club): count for day, club, count in db.execute(
+                """SELECT substr(dt_ank,1,10), club_ank, COUNT(*) FROM anketi
+                   WHERE substr(dt_ank,1,10) BETWEEN ? AND ? GROUP BY 1,2""",
+                (START.isoformat(), END.isoformat()),
+            )
+        }
 
 
 def prepare_database(path, source, bounds, forms):

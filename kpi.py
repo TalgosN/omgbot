@@ -16,6 +16,9 @@ import os
 import re
 import time
 from collections import Counter
+from contextlib import closing
+from threading import Lock
+from itertools import zip_longest
 from kpi_calculator import (
     calculate_monthly_kpi,
     compare_with_sheet,
@@ -61,40 +64,91 @@ def hashtags_local_only():
 # 1. ЗАГРУЗКА И ВЫГРУЗКА ДАННЫХ И СМЕН
 # ==========================================
 
-def read_ank_table():
-    conn = sqlite3.connect('db/omgbot.sql')
-    cur = conn.cursor()
-    cur.execute('CREATE TABLE IF NOT EXISTS anketi (ID INTEGER PRIMARY KEY AUTOINCREMENT, id_ank integer, dt_ank date, club_ank varchar(50))')
-    cur.execute('DELETE FROM anketi')
-    conn.commit()
+_ank_lock = Lock()
+ANK_OVERLAP = 250
+ANK_FULL_INTERVAL = 7 * 86400
 
-    c = pygsheets.authorize(service_file='key/omgbot-430116-e9a4d9c69b7f.json')
-    sh = c.open('Клиенты, серты, абики, логины, игры, скидки')
-    wks = sh.worksheet_by_title('База Клиентов')
-    
-    ids = wks.get_values(start='B', end='B', returnas='matrix')
-    club_ank = wks.get_values(start='C', end='C', returnas='matrix')
-    dt_ank = wks.get_values(start='K', end='K', returnas='matrix')
 
-    df_ids = pd.DataFrame(ids, columns=['ID'])
-    df_club_ank = pd.DataFrame(club_ank, columns=['Club'])
-    df_club_ank['Club'] = df_club_ank['Club'].str.replace('Мариэль', 'Марьино', case=False, regex=False)
-    df_dt_ank = pd.DataFrame(dt_ank, columns=['Date'])
+def _ank_rows(worksheet, start):
+    # Read only ID, club and date in one request. Keep empty rows aligned.
+    pairs, dates = worksheet.get_values_batch([
+        f'B{start}:C{worksheet.rows}', f'K{start}:K{worksheet.rows}',
+    ])
+    if not dates or not pairs:
+        raise ValueError('Пустой ответ из базы клиентов')
+    data = pd.DataFrame([
+        (pair[0] if pair else '', pair[1] if len(pair) > 1 else '', cell[0] if cell else '')
+        for pair, cell in zip_longest(pairs, dates, fillvalue=[])
+    ], columns=['ID', 'Club', 'Date'])
+    data['Club'] = data['Club'].str.replace('Мариэль', 'Марьино', case=False, regex=False)
+    dates = data['Date'].astype('string').str.strip().str.replace('/', '.', regex=False)
+    data['Date'] = pd.to_datetime(dates, format='%d.%m.%Y', errors='coerce')
+    return data
 
-    df_combined = pd.concat([df_ids, df_club_ank, df_dt_ank], axis=1)
-    dates = df_combined['Date'].astype('string').str.strip().str.replace('/', '.', regex=False)
-    df_combined['Date'] = pd.to_datetime(dates, format='%d.%m.%Y', errors='coerce')
 
-    three_months_ago = pd.Timestamp.now() - pd.DateOffset(months=3)
-    df_filtered = df_combined[df_combined['Date'] >= three_months_ago]
+def read_ank_table(*, full=False, db_path='db/omgbot.sql'):
+    with _ank_lock, closing(sqlite3.connect(db_path)) as conn:
+        conn.execute("""CREATE TABLE IF NOT EXISTS anketi (
+            ID INTEGER PRIMARY KEY AUTOINCREMENT, id_ank integer, dt_ank date, club_ank varchar(50)
+        )""")
+        conn.execute("""CREATE TABLE IF NOT EXISTS anketi_sync (
+            id INTEGER PRIMARY KEY, last_row INTEGER, checked_at INTEGER, full_at INTEGER
+        )""")
+        state_sql = 'SELECT last_row, checked_at, full_at FROM anketi_sync WHERE id=1'
+        state = conn.execute(state_sql).fetchone()
+        last, checked, complete = state or (0, 0, 0)
+        now = int(time.time())
+        if not full and state and 0 <= now - checked < 60:
+            return
 
-    for index, row in df_filtered.iterrows():
-        cur.execute("INSERT INTO anketi (id_ank, dt_ank, club_ank) VALUES (?, ?, ?)", (row['ID'], str(row['Date']), row['Club']))
+        client = pygsheets.authorize(service_file='key/omgbot-430116-e9a4d9c69b7f.json')
+        sheet = client.open_by_key('1vnBz3bKS9z6tfyBncFcUOVT4m0lyWiXdp9G4KNsYdOM')
+        worksheet = sheet.worksheet_by_title('База Клиентов')
+        start = 1 if full or not state or now - complete >= ANK_FULL_INTERVAL else max(1, last - ANK_OVERLAP + 1)
+        if worksheet.rows < last:
+            raise ValueError('Размер базы клиентов уменьшился, архив сохранён')
+        data = _ank_rows(worksheet, start)
+        if start > 1:
+            # An insertion or sort above the window can shift the entire tail.
+            anchor = conn.execute(
+                'SELECT sheet_row, date(dt_ank), club_ank FROM anketi '
+                'WHERE sheet_row >= ? ORDER BY sheet_row LIMIT 1', (start,),
+            ).fetchone()
+            if anchor and anchor[0] - start < len(data):
+                row = data.iloc[anchor[0] - start]
+                if (str(row.Date)[:10], row.Club) != anchor[1:]:
+                    start = 1
+                    data = _ank_rows(worksheet, start)
+        rows = [
+            (start + row.Index, row.ID, str(row.Date), row.Club)
+            for row in data.dropna(subset=['Date']).itertuples()
+        ]
+        if not rows or rows[-1][0] < last:
+            raise ValueError('Неполная выгрузка анкет, архив сохранён')
 
-    conn.commit()
-    cur.close()
-    conn.close()
-    return df_combined
+        # Never hold a SQLite write lock while waiting for Google.
+        with conn:
+            conn.execute('BEGIN IMMEDIATE')
+            if conn.execute(state_sql).fetchone() != state:
+                return
+            if 'sheet_row' not in {r[1] for r in conn.execute('PRAGMA table_info(anketi)')}:
+                conn.execute('ALTER TABLE anketi ADD COLUMN sheet_row INTEGER')
+            conn.execute('CREATE UNIQUE INDEX IF NOT EXISTS anketi_sheet_row ON anketi(sheet_row)')
+            conn.execute('CREATE INDEX IF NOT EXISTS anketi_day_club ON anketi(date(substr(dt_ank,1,10)), club_ank)')
+            if not state:
+                if len(rows) < conn.execute('SELECT COUNT(*) FROM anketi').fetchone()[0]:
+                    raise ValueError('Выгрузка меньше локального архива анкет')
+                conn.execute('DELETE FROM anketi WHERE sheet_row IS NULL')
+            # Some source IDs are missing or repeated. Each sheet row is one form.
+            conn.executemany("""INSERT INTO anketi(sheet_row,id_ank,dt_ank,club_ank)
+                VALUES (?,?,?,?) ON CONFLICT(sheet_row) DO UPDATE SET
+                id_ank=excluded.id_ank, dt_ank=excluded.dt_ank, club_ank=excluded.club_ank
+                WHERE id_ank IS NOT excluded.id_ank OR dt_ank IS NOT excluded.dt_ank
+                   OR club_ank IS NOT excluded.club_ank""", rows)
+            conn.execute('INSERT OR REPLACE INTO anketi_sync VALUES (1,?,?,?)',
+                         (rows[-1][0], now, now if start == 1 else complete))
+        return data
+
 
 def write_data(data, table, sheet):
     rows = [

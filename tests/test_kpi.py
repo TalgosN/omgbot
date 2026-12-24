@@ -89,23 +89,19 @@ class KpiTest(unittest.TestCase):
             'K': [['Дата'], ['11.10.2026'], ['11/10/2026'], [' 11/10/2026 '],
                   ['21/10/2026'], ['10/11/2026'], ['31/02/2026'], [''], ['01/01/2026']],
         }
-        worksheet = Mock()
-        worksheet.get_values.side_effect = lambda start, **_kwargs: values[start]
+        worksheet = Mock(rows=9)
+        worksheet.get_values_batch.return_value = [
+            [b + c for b, c in zip(values['B'], values['C'])], values['K'],
+        ]
         client = Mock()
-        client.open.return_value.worksheet_by_title.return_value = worksheet
-        pandas_api = SimpleNamespace(
-            DataFrame=pd.DataFrame, concat=pd.concat, to_datetime=pd.to_datetime,
-            DateOffset=pd.DateOffset,
-            Timestamp=SimpleNamespace(now=lambda: pd.Timestamp('2026-10-24')),
-        )
-        real_connect = sqlite3.connect
+        client.open_by_key.return_value.worksheet_by_title.return_value = worksheet
         with tempfile.TemporaryDirectory() as directory:
             db_path = Path(directory) / 'forms.sqlite'
-            with patch.object(self.kpi, 'pd', pandas_api), \
-                    patch.object(self.kpi.pygsheets, 'authorize', return_value=client, create=True), \
-                    patch.object(self.kpi.sqlite3, 'connect', side_effect=lambda _path: real_connect(db_path)):
-                data = self.kpi.read_ank_table()
-            conn = real_connect(db_path)
+            with patch.object(self.kpi, 'pd', pd), patch.object(
+                self.kpi.pygsheets, 'authorize', return_value=client, create=True
+            ):
+                data = self.kpi.read_ank_table(db_path=db_path)
+            conn = sqlite3.connect(db_path)
             try:
                 rows = conn.execute(
                     'SELECT id_ank, date(dt_ank), club_ank FROM anketi ORDER BY id_ank'
@@ -119,11 +115,68 @@ class KpiTest(unittest.TestCase):
             (3, '2026-10-11', 'Марьино'),
             (4, '2026-10-21', 'Марьино'),
             (5, '2026-11-10', 'Марьино'),
+            (8, '2026-01-01', 'Марьино'),
         ])
         self.assertTrue(pd.isna(data.loc[6, 'Date']))
         self.assertTrue(pd.isna(data.loc[7, 'Date']))
-        client.open.assert_called_once_with('Клиенты, серты, абики, логины, игры, скидки')
-        client.open.return_value.worksheet_by_title.assert_called_once_with('База Клиентов')
+        worksheet.get_values_batch.assert_called_once_with(['B1:C9', 'K1:K9'])
+        client.open_by_key.return_value.worksheet_by_title.assert_called_once_with('База Клиентов')
+
+    def test_forms_archive_migration_tail_edits_and_recovery(self):
+        import pandas as pd
+        from contextlib import closing
+
+        client = Mock()
+        worksheet = client.open_by_key.return_value.worksheet_by_title.return_value
+        worksheet.rows = 20
+        pairs = [['ID', 'Клуб'], ['', 'А'], ['7', 'Б'], ['7', 'В']]
+        dates = [['Дата'], ['01.01.2020'], ['02.01.2025'], ['03.01.2026']]
+        with (
+            tempfile.TemporaryDirectory() as directory,
+            patch.object(self.kpi, 'pd', pd),
+            patch.object(self.kpi, 'ANK_OVERLAP', 2),
+            patch.object(self.kpi.pygsheets, 'authorize', return_value=client, create=True),
+            patch.object(self.kpi.time, 'time', return_value=1800000000) as now,
+            closing(sqlite3.connect(Path(directory) / 'forms.sqlite')) as db,
+        ):
+            path = Path(directory) / 'forms.sqlite'
+            db.execute('CREATE TABLE anketi(ID INTEGER PRIMARY KEY, id_ank INTEGER, dt_ank DATE, club_ank TEXT)')
+            db.execute("INSERT INTO anketi VALUES(1,7,'2026-01-03','В')")
+            db.commit()
+            worksheet.get_values_batch.return_value = [pairs, dates]
+            self.kpi.read_ank_table(db_path=path)
+            self.kpi.read_ank_table(db_path=path)
+            self.assertEqual(worksheet.get_values_batch.call_count, 1)
+            self.assertEqual(db.execute('SELECT COUNT(*) FROM anketi').fetchone()[0], 3)
+
+            now.return_value += 61
+            pairs[3][1] = 'Г'
+            pairs.append(['', 'Д'])
+            dates.append(['17/12/2026'])
+            worksheet.get_values_batch.return_value = [pairs[2:], dates[2:]]
+            self.kpi.read_ank_table(db_path=path)
+            worksheet.get_values_batch.assert_called_with(['B3:C20', 'K3:K20'])
+            query = 'SELECT club_ank FROM anketi ORDER BY sheet_row'
+            expected = [('А',), ('Б',), ('Г',), ('Д',)]
+            self.assertEqual(db.execute(query).fetchall(), expected)
+
+            now.return_value += 61
+            worksheet.get_values_batch.side_effect = TimeoutError
+            with self.assertRaises(TimeoutError):
+                self.kpi.read_ank_table(db_path=path)
+            worksheet.get_values_batch.side_effect = None
+            worksheet.get_values_batch.return_value = [[], []]
+            with self.assertRaises(ValueError):
+                self.kpi.read_ank_table(db_path=path)
+            self.assertEqual(db.execute(query).fetchall(), expected)
+
+            now.return_value += 7 * 86400
+            dates[1] = ['02.02.2020']
+            worksheet.get_values_batch.return_value = [pairs, dates]
+            self.kpi.read_ank_table(db_path=path)
+            worksheet.get_values_batch.assert_called_with(['B1:C20', 'K1:K20'])
+            self.assertEqual(db.execute(query).fetchall(), expected)
+            self.assertEqual(db.execute('SELECT min(date(dt_ank)) FROM anketi').fetchone()[0], '2020-02-02')
 
     def test_custom_goal_is_saved_locally_and_forwarded_independently(self):
         goal = {
