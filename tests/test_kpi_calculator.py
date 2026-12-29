@@ -196,6 +196,38 @@ class KpiCalculatorTest(unittest.TestCase):
         self.assertAlmostEqual(daily_row['total_pct'], row['total_pct'])
         self.assertAlmostEqual(daily_row['weighted_shifts'], row['weighted_shifts'])
 
+    def test_birthday_hashtags_in_month_and_daily_series(self):
+        conn = sqlite3.connect(self.db_path)
+        conn.executescript(
+            """
+            INSERT INTO users VALUES (1, '@Alice', 'Алиса', 'Иванова', 'Алиса', 0);
+            INSERT INTO birthday VALUES
+                (1, '2026-07-01', '@Alice', '', '', 'Одобрено'),
+                (2, '2026-07-01', '@Alice', '', '', 'Отклонено');
+            CREATE TABLE hashtag_events (
+                telegram TEXT, hashtag TEXT, event_date TEXT, status TEXT, source TEXT
+            );
+            INSERT INTO hashtag_events VALUES
+                ('@Alice', '#др', '2026-07-01', 'applied', 'legacy_birthday'),
+                ('@alice', '#др', '2026-07-02', 'applied', 'local_hashtag'),
+                ('@Alice', '#др', '2026-07-02', 'applied', 'omg_shift'),
+                ('@Alice', '#др', '2026-07-02', 'failed', 'omg_shift'),
+                ('@Alice', '#др', '2026-07-02', 'pending', 'omg_shift'),
+                ('@Alice', '#другое', '2026-07-02', 'applied', 'omg_shift'),
+                ('@Alice', '#др', '2026-07-03', 'applied', 'omg_shift');
+            """
+        )
+        conn.close()
+        options = dict(db_path=self.db_path, employee_logins=['@Alice'])
+        row = kpi_calculator.calculate_monthly_kpi(
+            '2026-07', period_end='2026-07-02', **options
+        )[0]
+        series = kpi_calculator.calculate_daily_kpi_series(
+            '2026-07', '2026-07-02', **options
+        )
+        self.assertEqual(row['birthdays'], 3)
+        self.assertEqual([day['employees'][0]['birthdays'] for day in series], [1, 3])
+
     def test_selected_day_limits_facts_and_shifts_only(self):
         club = next(iter(kpi_calculator.DEFAULT_CLUB_WEIGHTS))
         conn = sqlite3.connect(self.db_path)

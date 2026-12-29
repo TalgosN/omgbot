@@ -179,6 +179,25 @@ class RecordsTest(unittest.TestCase):
     def tearDown(self):
         self.temp_dir.cleanup()
 
+    def test_records_count_applied_birthdays_without_import_duplicates(self):
+        conn = sqlite3.connect(self.db_path)
+        conn.executescript(
+            """
+            INSERT INTO birthday VALUES (1, '2026-07-01', '@active', '', '', 'Одобрено');
+            CREATE TABLE hashtag_events (
+                telegram TEXT, hashtag TEXT, event_date TEXT, status TEXT, source TEXT
+            );
+            INSERT INTO hashtag_events VALUES
+                ('@active', '#др', '2026-07-01', 'applied', 'legacy_birthday'),
+                ('@active', '#др', '2026-08-01', 'applied', 'omg_shift'),
+                ('@active', '#др', '2026-08-02', 'failed', 'omg_shift');
+            """
+        )
+        stats = {}
+        records._collect_direct_metrics(conn, {}, stats)
+        conn.close()
+        self.assertEqual(stats['@active']['birthdays'], 2)
+
     def test_retroactive_baseline_is_saved_without_notifications(self):
         bot = Mock()
 

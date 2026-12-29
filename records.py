@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 
 from kpi_calculator import (
     PHYSICAL_KPI_CLUBS,
+    birthday_counts_by_day,
     calculate_monthly_kpi,
     initialize_kpi_calculation_schema,
 )
@@ -309,7 +310,6 @@ def _collect_direct_metrics(conn, people, stats):
         ('sert', 'certificates', 'who', 'COUNT(*)', ''),
         ('abik', 'subscriptions', 'who', 'COUNT(*)', ''),
         ('initiative', 'initiatives', 'who', 'COUNT(DISTINCT ID)', "WHERE COALESCE(status, '')<>'Отклонено'"),
-        ('birthday', 'birthdays', 'who', 'COUNT(DISTINCT ID)', "WHERE COALESCE(status, '')<>'Отклонено'"),
     )
     for table, key, login_column, expression, where in specs:
         if not _table_exists(conn, table):
@@ -320,6 +320,9 @@ def _collect_direct_metrics(conn, people, stats):
         ).fetchall()
         for login, value in rows:
             _add(stats, people, login, key, value)
+
+    for _, login, count in birthday_counts_by_day(conn):
+        _add(stats, people, login, 'birthdays', count)
 
     required = {'shifts', 'users', 'anketi'}
     if not all(_table_exists(conn, table) for table in required):

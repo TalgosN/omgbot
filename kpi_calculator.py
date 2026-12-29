@@ -1112,23 +1112,48 @@ def _custom_goal_facts(conn, start, end, goals):
     return result
 
 
-def _birthday_facts(conn, start, end):
-    table_exists = conn.execute(
+def birthday_counts_by_day(conn, start=None, end=None):
+    rows = []
+    params = (start.isoformat(), end.isoformat()) if start is not None else ()
+    has_legacy = conn.execute(
         "SELECT 1 FROM sqlite_master WHERE type='table' AND name='birthday'"
     ).fetchone()
-    if not table_exists:
-        return {}
-    rows = conn.execute(
-        '''
-        SELECT lower(who), COUNT(DISTINCT ID)
-        FROM birthday
-        WHERE date(dt_rep) BETWEEN date(?) AND date(?)
-          AND COALESCE(status, '') <> 'Отклонено'
-        GROUP BY lower(who)
-        ''',
-        (start.isoformat(), end.isoformat()),
-    ).fetchall()
-    return {login: float(value or 0) for login, value in rows}
+    if has_legacy:
+        period = 'AND date(dt_rep) BETWEEN date(?) AND date(?)' if params else ''
+        rows.extend(conn.execute(
+            f'''
+            SELECT date(dt_rep), lower(who), COUNT(DISTINCT ID)
+            FROM birthday
+            WHERE COALESCE(status, '') <> 'Отклонено' {period}
+            GROUP BY date(dt_rep), lower(who)
+            ''',
+            params,
+        ))
+
+    columns = {row[1] for row in conn.execute('PRAGMA table_info(hashtag_events)')}
+    if columns:
+        period = 'AND date(event_date) BETWEEN date(?) AND date(?)' if params else ''
+        # Imported birthdays are already counted from the original table.
+        exclude_imports = ''
+        if has_legacy and 'source' in columns:
+            exclude_imports = "AND COALESCE(source, '') <> 'legacy_birthday'"
+        rows.extend(conn.execute(
+            f'''
+            SELECT date(event_date), lower(telegram), COUNT(*)
+            FROM hashtag_events
+            WHERE hashtag='#др' AND status='applied' {exclude_imports} {period}
+            GROUP BY date(event_date), lower(telegram)
+            ''',
+            params,
+        ))
+    return rows
+
+
+def _birthday_facts(conn, start, end):
+    totals = defaultdict(float)
+    for _, login, count in birthday_counts_by_day(conn, start, end):
+        totals[login] += count
+    return dict(totals)
 
 
 def _shift_totals(conn, start, end, weights):
@@ -1503,21 +1528,7 @@ def calculate_daily_kpi_series(
                 ''',
                 (month.isoformat(), end.isoformat(), *hashtags),
             ).fetchall()
-        birthday_rows = []
-        if conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='birthday'"
-        ).fetchone():
-            birthday_rows = conn.execute(
-                '''
-                SELECT date(dt_rep), lower(who), COUNT(DISTINCT ID)
-                FROM birthday
-                WHERE date(dt_rep) BETWEEN date(?) AND date(?)
-                  AND COALESCE(status, '') <> 'Отклонено'
-                GROUP BY date(dt_rep), lower(who)
-                ORDER BY date(dt_rep)
-                ''',
-                (month.isoformat(), end.isoformat()),
-            ).fetchall()
+        birthday_rows = birthday_counts_by_day(conn, month, end)
         shift_rows = conn.execute(
             '''
             SELECT date(substr(sh.dt_shift, 1, 10)), lower(ns.login),
