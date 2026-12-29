@@ -1041,6 +1041,7 @@ async function requestAttendance(draft, begin) {
       shift_id: runtime.scenario.shift.shift_id,
       variant_index: runtime.scenario.variant_index,
       version: runtime.scenario.version, begin,
+      early_confirmed: draft.attendance_early_confirmed === true,
     }),
   });
 }
@@ -1055,6 +1056,11 @@ function scheduleAttendanceCheck(delay = 4000) {
 async function checkAttendanceOnReturn() {
   const draft = runtime.draft;
   if (!draft?.attendance_pending || attendanceChecking) return;
+  if (draft.started_at) {
+    draft.attendance_pending = false;
+    saveDraft();
+    return;
+  }
   if (document.hidden || runtime.starting || runtime.submitting) {
     scheduleAttendanceCheck();
     return;
@@ -1071,8 +1077,7 @@ async function checkAttendanceOnReturn() {
         $('#resumeDialog').close();
         renderSavedStage();
       }
-      if (draft.action === 'open') await beginShift();
-      else await submitReport();
+      await beginShift(draft.attendance_early_confirmed === true);
     } else if (result.status === 'expired') {
       draft.attendance_pending = false;
       saveDraft();
@@ -1125,7 +1130,11 @@ async function beginShift(earlyConfirmed = false) {
   button.textContent = 'Начинаем…';
   runtime.starting = true;
   try {
-    if (runtime.draft.action === 'open' && !(await attendanceReady())) return;
+    if (earlyConfirmed) {
+      runtime.draft.attendance_early_confirmed = true;
+      saveDraft();
+    }
+    if (!(await attendanceReady())) return;
     const result = await api('/api/shift-test/start', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -1136,7 +1145,7 @@ async function beginShift(earlyConfirmed = false) {
         shift_id: runtime.scenario.shift.shift_id,
         variant_index: runtime.scenario.variant_index,
         version: runtime.scenario.version,
-        early_confirmed: earlyConfirmed,
+        early_confirmed: runtime.draft.attendance_early_confirmed === true,
       }),
     });
     runtime.draft.started_at = result.started_at;
@@ -1216,8 +1225,6 @@ async function submitReport() {
       if (!record?.blob) throw new Error(`Не найдена фотография: ${question.text}`);
       form.append('photos', record.blob, `${question.id}.jpg`);
     }
-    if (runtime.draft.action === 'close' && !runtime.scenario.submission_started
-        && !(await attendanceReady())) return;
     await uploadForm('/api/shift-test/submit', form, (progress) => {
       button.textContent = progress < 100
         ? `Загружаем фотографии · ${progress}%`

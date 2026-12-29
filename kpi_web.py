@@ -4902,8 +4902,12 @@ def _shift_attendance_record(conn, run_id, identity):
     return record
 
 
+def _shift_attendance_required(scenario):
+    return shift_attendance.enabled() and scenario['club'] != 'Коллцентр'
+
+
 def _require_shift_attendance(run_id, scenario):
-    if not shift_attendance.enabled():
+    if not _shift_attendance_required(scenario):
         return None
     _initialize_shift_report_schema(DB_PATH)
     with closing(sqlite3.connect(DB_PATH)) as conn:
@@ -4941,9 +4945,10 @@ def api_shift_test_attendance():
     if not re.fullmatch(r'[A-Za-z0-9._:-]{8,180}', run_id) or action not in SHIFT_ACTIONS:
         raise ValueError('Не удалось определить отчёт для отметки Shift.')
     scenario = _shift_report_run_scenario(run_id)
+    new_run = scenario is None
     if not scenario:
-        if action != 'open' or payload.get('variant_index') is None:
-            raise ValueError('Начало отчёта не найдено.')
+        if payload.get('variant_index') is None:
+            raise ValueError('В отчёте отсутствует набор сценария.')
         scenario = _shift_report_test_scenario(
             action, variant_index=payload['variant_index'],
             requested_club=str(payload.get('club') or '').strip() or None,
@@ -4951,9 +4956,15 @@ def api_shift_test_attendance():
         )
     if scenario['action'] != action or scenario['version'] != payload.get('version'):
         raise ValueError('Отметка относится к другому отчёту.')
+    if not _shift_attendance_required(scenario):
+        return jsonify({'status': 'disabled'})
     if scenario.get('completed'):
         return jsonify({'status': 'confirmed'})
     _require_current_shift_report(scenario)
+    if new_run and action == 'close' and payload.get('early_confirmed') is not True:
+        _, club = _shift_report_test_club(scenario['club'])
+        if club and _shift_report_is_early_close(action, club):
+            return _early_close_confirmation_required()
     identity = _shift_attendance_identity(scenario)
     try:
         with _shift_attendance_lock, closing(sqlite3.connect(DB_PATH)) as conn, conn:
@@ -4961,6 +4972,8 @@ def api_shift_test_attendance():
             record = _shift_attendance_record(conn, run_id, identity)
             if record and record['confirmed_at']:
                 return jsonify({'status': 'confirmed'})
+            if not new_run and action == 'close':
+                raise ValueError('Отмените этот отчёт и начните закрытие заново с отметкой в Shift.')
             result = None
             if record:
                 result = shift_attendance.status(record['request_id'])
@@ -5002,6 +5015,13 @@ def api_shift_test_attendance():
         return jsonify({'status': result['status'], 'telegramUrl': telegram_url})
     except RuntimeError as error:
         return jsonify({'error': str(error)}), 502
+
+
+def _early_close_confirmation_required():
+    return jsonify({
+        'error': 'Закрытие начинается раньше установленного времени.',
+        'code': 'early_close_confirmation_required',
+    }), 409
 
 
 @app.post('/api/shift-test/start')
@@ -5048,8 +5068,10 @@ def api_shift_test_start():
         raise ValueError('Сценарий смены изменился. Начните заново')
     try:
         _require_current_shift_report(scenario)
-        if new_run and action == 'open':
-            scenario['attendance_marked_at'] = _require_shift_attendance(run_id, scenario)
+        if new_run:
+            marked_at = _require_shift_attendance(run_id, scenario)
+            if action == 'open':
+                scenario['attendance_marked_at'] = marked_at
         result = _start_shift_report_run(
             scenario,
             run_id,
@@ -5058,10 +5080,7 @@ def api_shift_test_start():
     except RuntimeError as error:
         return jsonify({'error': str(error)}), 502
     if result.get('requires_early_confirmation'):
-        return jsonify({
-            'error': 'Закрытие начинается раньше установленного времени.',
-            'code': 'early_close_confirmation_required',
-        }), 409
+        return _early_close_confirmation_required()
     return jsonify(result)
 
 
@@ -5124,7 +5143,13 @@ def api_shift_test_submit():
     if not scenario.get('submission_started'):
         _require_current_shift_report(scenario)
         if action == 'close':
-            _require_shift_attendance(payload['run_id'], scenario)
+            if _shift_attendance_required(scenario):
+                try:
+                    _require_shift_attendance(payload['run_id'], scenario)
+                except ValueError as error:
+                    raise ValueError(
+                        'Отмените этот отчёт и начните закрытие заново с отметкой в Shift.'
+                    ) from error
     if scenario.get('cancelled'):
         raise ValueError('Отчёт отменён')
     answers, photos, cleanliness_photos = _shift_report_test_data(

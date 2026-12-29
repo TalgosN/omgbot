@@ -13,6 +13,31 @@ import shift_attendance
 
 
 class ShiftAttendanceTest(unittest.TestCase):
+    def test_callcenter_opening_and_closing_skip_shift_attendance(self):
+        run_id = 'callcenter-open-run'
+        scenario = {'action': 'open', 'version': 'version', 'club': 'Коллцентр'}
+        payload = {'run_id': run_id, 'action': 'open', 'version': 'version', 'begin': True}
+        with (
+            kpi_web.app.test_request_context(json=payload),
+            patch.object(kpi_web, '_shift_report_run_scenario', return_value=scenario),
+            patch.object(shift_attendance, 'enabled', return_value=True),
+            patch.object(shift_attendance, 'begin') as begin,
+            patch.object(shift_attendance, 'status') as status,
+        ):
+            response = kpi_web.api_shift_test_attendance.__wrapped__()
+            self.assertEqual(response.json, {'status': 'disabled'})
+            self.assertIsNone(kpi_web._require_shift_attendance(run_id, scenario))
+            close = dict(scenario, action='close')
+            self.assertIsNone(kpi_web._require_shift_attendance(run_id, close))
+            with (
+                kpi_web.app.test_request_context(json=dict(payload, action='close')),
+                patch.object(kpi_web, '_shift_report_run_scenario', return_value=close),
+            ):
+                response = kpi_web.api_shift_test_attendance.__wrapped__()
+                self.assertEqual(response.json, {'status': 'disabled'})
+            begin.assert_not_called()
+            status.assert_not_called()
+
     def test_pending_requires_matching_confirmation_before_report_can_continue(self):
         run_id = 'attendance-test-run'
         scenario = {
@@ -95,6 +120,25 @@ class ShiftAttendanceTest(unittest.TestCase):
             ):
                 g.kpi_actual_user = {'chatid': '1001'}
                 g.kpi_preview = False
-                with self.assertRaisesRegex(ValueError, 'подтвердите'):
+                with self.assertRaisesRegex(ValueError, 'начните закрытие заново'):
                     kpi_web.api_shift_test_submit.__wrapped__()
                 complete.assert_not_called()
+
+    def test_early_close_warns_before_creating_shift_request(self):
+        scenario = {'action': 'close', 'version': 'version', 'club': 'Марьино'}
+        payload = {'run_id': 'attendance-close-run', 'action': 'close',
+                   'version': 'version', 'variant_index': 0, 'begin': True}
+        with (
+            kpi_web.app.test_request_context(json=payload),
+            patch.object(kpi_web, '_shift_report_run_scenario', return_value=None),
+            patch.object(kpi_web, '_shift_report_test_scenario', return_value=scenario),
+            patch.object(kpi_web, '_require_current_shift_report'),
+            patch.object(kpi_web, '_shift_report_test_club', return_value=('Марьино', {'schedule': {}})),
+            patch.object(kpi_web, '_shift_report_is_early_close', return_value=True),
+            patch.object(shift_attendance, 'enabled', return_value=True),
+            patch.object(shift_attendance, 'begin') as begin,
+        ):
+            response = kpi_web.app.make_response(kpi_web.api_shift_test_attendance.__wrapped__())
+            self.assertEqual(response.status_code, 409)
+            self.assertEqual(response.json['code'], 'early_close_confirmation_required')
+            begin.assert_not_called()
