@@ -3247,10 +3247,6 @@ class KpiWebTest(unittest.TestCase):
                 'latest_metric_date': '2026-07-14',
                 'latest_shift_date': '2026-07-15',
             }),
-            patch.object(kpi_web, 'get_month_status', return_value={
-                'period_month': '2026-07-01',
-                'is_closed': False,
-            }),
         ):
             response = self.client.get(
                 '/api/kpi?month=2026-07&date=2026-07-15',
@@ -3334,10 +3330,6 @@ class KpiWebTest(unittest.TestCase):
                 },
             }),
             patch.object(kpi_web, 'list_penalties', return_value=[]),
-            patch.object(kpi_web, 'get_month_status', return_value={
-                'period_month': '2026-07-01',
-                'is_closed': False,
-            }),
             patch.object(kpi_web, 'get_kpi_freshness', return_value={
                 'latest_metric_date': '2026-07-14',
                 'latest_shift_date': '2026-07-15',
@@ -3434,10 +3426,6 @@ class KpiWebTest(unittest.TestCase):
                 },
             }),
             patch.object(kpi_web, 'list_penalties', return_value=[]),
-            patch.object(kpi_web, 'get_month_status', return_value={
-                'period_month': '2026-07-01',
-                'is_closed': False,
-            }),
             patch.object(kpi_web, 'get_kpi_freshness', return_value={
                 'latest_metric_date': '2026-07-15',
                 'latest_shift_date': '2026-07-15',
@@ -3766,127 +3754,6 @@ class KpiWebTest(unittest.TestCase):
                 json={'month': '2026-08'},
             )
         self.assertEqual(response.status_code, 403)
-
-    def test_month_close_preview_only_warns_about_detected_problems(self):
-        rows = [
-            {
-                'login': '@red',
-                'nickname': 'Red',
-                'shifts': 2,
-                'total_pct': 0.4,
-                'zone': '🔴',
-                'penalties': 1,
-                'reviews': 0,
-                'forms': 0,
-                'extensions': 0,
-                'certificates': 0,
-                'subscriptions': 0,
-                'initiatives': 0,
-            },
-            {
-                'login': '@idle',
-                'nickname': 'Idle',
-                'shifts': 0,
-                'total_pct': 0,
-                'zone': '⚪',
-                'penalties': 0,
-            },
-        ]
-        with (
-            patch.object(kpi_web, '_active_employee_logins', return_value=[
-                '@red',
-                '@idle',
-            ]),
-            patch.object(
-                kpi_web,
-                'calculate_monthly_kpi',
-                return_value=rows,
-            ),
-            patch.object(kpi_web, '_employee_metadata', return_value={}),
-        ):
-            preview = kpi_web._month_close_preview('2026-07-01')
-
-        self.assertEqual(preview['summary']['active_employees'], 2)
-        self.assertEqual(preview['summary']['participants'], 1)
-        self.assertEqual(
-            [warning['key'] for warning in preview['warnings']],
-            ['no_shifts', 'no_kpi', 'red_zone', 'penalties'],
-        )
-
-    def test_manager_closes_month_with_server_snapshot(self):
-        snapshot = {
-            'period_month': '2026-07-01',
-            'date': '2026-07-31',
-            'generated_at': '2026-07-31T20:00:00+00:00',
-            'summary': {'participants': 1},
-            'warnings': [],
-            'employees': [],
-        }
-        saved_status = {
-            'period_month': '2026-07-01',
-            'is_closed': True,
-            'updated_by_login': '@tester',
-            'updated_at': '2026-07-31 23:00:00',
-            'snapshot': snapshot,
-            'snapshot_created_at': '2026-07-31 23:00:00',
-        }
-        with (
-            patch.object(kpi_web, 'TELEGRAM_API_KEY', BOT_TOKEN),
-            patch.object(kpi_web, 'get_user', return_value=user(2)),
-            patch.object(
-                kpi_web,
-                '_month_close_preview',
-                return_value=snapshot,
-            ),
-            patch.object(
-                kpi_web,
-                'set_month_status',
-                return_value=saved_status,
-            ) as set_status,
-        ):
-            response = self.client.post(
-                '/api/month-status',
-                headers=self.headers,
-                json={'month': '2026-07', 'is_closed': True},
-            )
-
-        self.assertEqual(response.status_code, 200)
-        self.assertTrue(response.get_json()['is_closed'])
-        set_status.assert_called_once_with(
-            '2026-07-01',
-            True,
-            '@tester',
-            snapshot=snapshot,
-        )
-
-    def test_manager_can_reopen_month_without_rebuilding_snapshot(self):
-        with (
-            patch.object(kpi_web, 'TELEGRAM_API_KEY', BOT_TOKEN),
-            patch.object(kpi_web, 'get_user', return_value=user(2)),
-            patch.object(kpi_web, '_month_close_preview') as preview,
-            patch.object(
-                kpi_web,
-                'set_month_status',
-                return_value={
-                    'period_month': '2026-07-01',
-                    'is_closed': False,
-                },
-            ) as set_status,
-        ):
-            response = self.client.post(
-                '/api/month-status',
-                headers=self.headers,
-                json={'month': '2026-07', 'is_closed': False},
-            )
-
-        self.assertEqual(response.status_code, 200)
-        preview.assert_not_called()
-        set_status.assert_called_once_with(
-            '2026-07-01',
-            False,
-            '@tester',
-            snapshot=None,
-        )
 
 
 if __name__ == '__main__':

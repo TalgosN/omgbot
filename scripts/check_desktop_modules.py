@@ -97,11 +97,16 @@ def main():
                         'role_name': 'Владелец' if role[0] == 3 else 'Менеджер' if manage else 'Сотрудник',
                         'can_manage': manage, 'can_edit_settings': role[0] == 3}
             elif path == '/api/kpi':
-                data = {'date': '2026-10-30', 'month': '2026-10', 'employees': EMPLOYEES, 'penalties': [],
-                        'month_status': {'is_closed': False}, 'my_kpi': EMPLOYEES[0]}
+                day = params.get('date', [''])[0]
+                data = {'date': day if day.startswith('2026-10-') else '2026-10-30', 'month': '2026-10', 'employees': EMPLOYEES, 'penalties': [],
+                        'my_kpi': EMPLOYEES[0]}
             elif path == '/api/kpi/analytics':
                 team = {'employees': 6, 'kpi': .92, 'weighted_kpi': 1.05, 'shifts': 60, 'weighted_shifts': 66, 'zones': {'🟢': 3, '🟡': 3, '🔴': 0}}
-                data = {'mode': 'daily', 'employees': EMPLOYEES, 'points': [{'label': f'2026-10-{i:02}', 'team': team, 'employees': []} for i in range(1, 16)]}
+                data = {'mode': 'daily', 'employees': EMPLOYEES, 'points': [
+                    {'label': f'2026-10-{i:02}', 'team': team, 'employees': [
+                        {'login': '@employee0', 'kpi': .68 + i / 100, 'rank': 1, 'shifts': i / 2},
+                    ]} for i in range(1, 31)
+                ]}
             elif path == '/api/kpi/details':
                 data = {'entries': []}
             elif path == '/api/kpi/settings':
@@ -293,6 +298,16 @@ def main():
         assert page.locator('.freshness-card strong').evaluate('(node) => parseFloat(getComputedStyle(node).fontSize)') >= 14
         assert page.locator('#freshness').bounding_box()['width'] < page.locator('#myView').bounding_box()['width'] * .8
         snapshot('kpi-owner-1920')
+        page.set_viewport_size({'width': 320, 'height': 850})
+        page.locator('[data-view="rating"]').click()
+        page.locator('#managerFiltersToggle').click()
+        assert page.locator('#filterSheet:modal').is_visible()
+        page.locator('#penaltyToggle').click()
+        assert page.locator('.employee-card').count() == 0
+        page.locator('#resetFilters').click()
+        page.locator('#showRating').click()
+        assert page.locator('.employee-card').count() == len(EMPLOYEES)
+        page.set_viewport_size({'width': 1920, 'height': 1080})
         role[0] = 0
         page.goto('http://omg.test/kpi')
         page.wait_for_function('state.myKpi !== null')
@@ -306,6 +321,28 @@ def main():
         assert page.locator('.view-tab:visible').first.evaluate('(node) => parseFloat(getComputedStyle(node).fontSize)') >= 18
         assert page.locator('#freshness').bounding_box()['width'] < page.locator('#myView').bounding_box()['width'] * .8
         snapshot('kpi-personal-1920')
+        page.locator('#pulseOverview svg').wait_for()
+        assert page.locator('.pulse-ring').count() == 3
+        assert page.locator('.pulse-plans button').count() == 2
+        assert page.locator('.pulse-lines .negative').count() == 0
+        page.set_viewport_size({'width': 390, 'height': 844})
+        assert page.locator('.view-tabs').evaluate('(el) => getComputedStyle(el).position') == 'fixed'
+        page.locator('#pulseOverview [data-pulse-day="2026-10-29"]').click()
+        page.wait_for_selector('#pulseOverview [data-pulse-day="2026-10-29"][aria-pressed=true]')
+        page.locator('#pulseRating').click()
+        assert page.locator('#dateDisplay').text_content() == '29.10.2026'
+        assert page.locator('#managerFiltersToggle').is_hidden()
+        assert page.locator('#resultCount').is_hidden()
+        assert page.locator('#employeeList').bounding_box()['y'] < 320
+        page.locator('#searchInput').fill('Мося')
+        assert page.locator('#resultCount').is_visible()
+        page.locator('#myPosition').click()
+        assert page.locator('.employee-card.is-me').count() == 1
+        page.locator('[data-view="analytics"]').click()
+        page.locator('[data-pulse-mode="rank"]').click()
+        page.locator('#advancedAnalytics').click()
+        page.locator('#analyticsChartArea svg').wait_for()
+        page.set_viewport_size({'width': 1920, 'height': 1080})
         page.goto('http://omg.test/shift')
         page.locator('#shiftToday .today-shift-card').wait_for()
         snapshot('shift-employee-1920')
@@ -326,10 +363,9 @@ def main():
         page.wait_for_function('!dirty')
         assert '/api/shift-config' in writes
 
-        # Mobile geometry must match HEAD for all newly adapted modules.
+        # Unchanged modules retain their previous mobile geometry.
         page.set_viewport_size({'width': 390, 'height': 844})
         for path, ready, selector in [
-            ('/kpi', '#myKpi .owner-dashboard', '.topbar,.view-tabs,.period-panel,#myKpi'),
             ('/shift', '#ownerOperations:not([hidden])', '.shift-header,#ownerOperations,#shiftSchedule,.shift-action'),
             ('/records', '#recordGrid .record-card', '.records-header,.records-hero,.records-tabs,.record-card'),
             ('/shift/consumables', '.consumable-card', '.consumables-header,.consumables-overview,.consumable-card'),

@@ -1,5 +1,4 @@
 import calendar
-import json
 import math
 import re
 import sqlite3
@@ -212,15 +211,6 @@ def initialize_kpi_calculation_schema(db_path=DB_PATH):
                     PRIMARY KEY (employee_login, period_month)
                 );
 
-                CREATE TABLE IF NOT EXISTS kpi_month_status (
-                    period_month DATE PRIMARY KEY,
-                    is_closed INTEGER NOT NULL DEFAULT 0,
-                    updated_by_login TEXT,
-                    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-                    snapshot_json TEXT,
-                    snapshot_created_at DATETIME
-                );
-
                 CREATE TABLE IF NOT EXISTS kpi_custom_goals (
                     goal_key TEXT NOT NULL,
                     effective_month DATE NOT NULL,
@@ -245,21 +235,6 @@ def initialize_kpi_calculation_schema(db_path=DB_PATH):
                     ON kpi_custom_goals(effective_month, goal_key);
                 '''
             )
-            month_status_columns = {
-                row[1]
-                for row in conn.execute(
-                    'PRAGMA table_info(kpi_month_status)'
-                )
-            }
-            if 'snapshot_json' not in month_status_columns:
-                conn.execute(
-                    'ALTER TABLE kpi_month_status ADD COLUMN snapshot_json TEXT'
-                )
-            if 'snapshot_created_at' not in month_status_columns:
-                conn.execute(
-                    'ALTER TABLE kpi_month_status '
-                    'ADD COLUMN snapshot_created_at DATETIME'
-                )
             metric_columns = {
                 row[1]
                 for row in conn.execute(
@@ -459,94 +434,6 @@ def list_penalties(period_month, db_path=DB_PATH):
         return [dict(row) for row in rows]
     finally:
         conn.close()
-
-
-def get_month_status(period_month, db_path=DB_PATH):
-    initialize_kpi_calculation_schema(db_path)
-    month = _month_start(period_month).isoformat()
-    conn = sqlite3.connect(db_path)
-    conn.row_factory = sqlite3.Row
-    try:
-        row = conn.execute(
-            '''
-            SELECT period_month, is_closed, updated_by_login, updated_at,
-                   snapshot_json, snapshot_created_at
-            FROM kpi_month_status
-            WHERE date(period_month)=date(?)
-            ''',
-            (month,),
-        ).fetchone()
-        if not row:
-            return {
-                'period_month': month,
-                'is_closed': False,
-                'updated_by_login': None,
-                'updated_at': None,
-                'snapshot': None,
-                'snapshot_created_at': None,
-            }
-        result = dict(row)
-        result['is_closed'] = bool(result['is_closed'])
-        raw_snapshot = result.pop('snapshot_json', None)
-        result['snapshot'] = (
-            json.loads(raw_snapshot)
-            if raw_snapshot else None
-        )
-        return result
-    finally:
-        conn.close()
-
-
-def set_month_status(
-    period_month,
-    is_closed,
-    updated_by_login,
-    db_path=DB_PATH,
-    snapshot=None,
-):
-    initialize_kpi_calculation_schema(db_path)
-    month = _month_start(period_month).isoformat()
-    conn = sqlite3.connect(db_path)
-    try:
-        with conn:
-            conn.execute(
-                '''
-                INSERT INTO kpi_month_status (
-                    period_month, is_closed, updated_by_login, updated_at,
-                    snapshot_json, snapshot_created_at
-                ) VALUES (?, ?, ?, CURRENT_TIMESTAMP, ?,
-                          CASE WHEN ?=1 THEN CURRENT_TIMESTAMP ELSE NULL END)
-                ON CONFLICT(period_month) DO UPDATE SET
-                    is_closed=excluded.is_closed,
-                    updated_by_login=excluded.updated_by_login,
-                    updated_at=CURRENT_TIMESTAMP,
-                    snapshot_json=CASE
-                        WHEN excluded.is_closed=1 THEN excluded.snapshot_json
-                        ELSE kpi_month_status.snapshot_json
-                    END,
-                    snapshot_created_at=CASE
-                        WHEN excluded.is_closed=1 THEN CURRENT_TIMESTAMP
-                        ELSE kpi_month_status.snapshot_created_at
-                    END
-                ''',
-                (
-                    month,
-                    int(bool(is_closed)),
-                    _normalize_login(updated_by_login),
-                    (
-                        json.dumps(
-                            snapshot,
-                            ensure_ascii=False,
-                            separators=(',', ':'),
-                        )
-                        if is_closed and snapshot is not None else None
-                    ),
-                    int(bool(is_closed)),
-                ),
-            )
-    finally:
-        conn.close()
-    return get_month_status(month, db_path)
 
 
 def set_monthly_stream(

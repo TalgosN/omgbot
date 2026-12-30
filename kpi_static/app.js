@@ -32,7 +32,6 @@ const state = {
   month: localIsoDate().slice(0, 7),
   employees: [],
   penalties: [],
-  monthStatus: null,
   myKpi: null,
   freshness: null,
   selected: null,
@@ -125,11 +124,16 @@ function syncKpiDesktopPresentation() {
   const freshness = $('#freshness');
   const myView = $('#myView');
   const desktop = employeeDesktopViewport.matches;
-  const contextOnly = activeView === 'analytics' || activeView === 'settings';
+  const header = $('.topbar');
+  if (!desktop && period.parentElement !== header) header.append(period);
+  if (desktop && period.parentElement === header) $('.view-tabs').after(period);
+  if (desktop && $('#filterSheet').open) $('#filterSheet').close();
+  if (state.me) $('#kpiUserName').textContent = desktop ? `Команда OMG VR · ${state.me.name}` : state.me.name;
+  const contextOnly = (activeView === 'analytics' && !hasPulse()) || activeView === 'settings';
   const labels = {
     my: state.me?.can_edit_settings ? 'Команда на дату' : 'Мой KPI на дату',
     rating: 'Рейтинг на дату',
-    analytics: 'Аналитика KPI',
+    analytics: hasPulse() ? 'Аналитика на дату' : 'Аналитика KPI',
     settings: 'Настройки KPI',
   };
   const contextTitles = {
@@ -173,7 +177,6 @@ document.addEventListener('keydown', (event) => {
 });
 const penaltyDialog = $('#penaltyDialog');
 const entriesDialog = $('#entriesDialog');
-const monthCloseDialog = $('#monthCloseDialog');
 const customGoalDialog = $('#customGoalDialog');
 
 tg?.ready();
@@ -268,85 +271,17 @@ function renderSummary() {
     ? participants.reduce((sum, item) => sum + item.total_pct, 0) / participants.length
     : 0;
   const penalties = state.penalties.filter((item) => item.status === 'active').length;
+  const me = state.me.can_edit_settings ? null : state.myKpi;
   $('#summary').innerHTML = `
+    ${me ? `<button id="myPosition" class="pulse-position"><span>Твоё место<strong>${me.rank == null ? '—' : String(me.rank).padStart(2,'0')} <small>/ ${participants.length}</small></strong></span><span>Мой KPI<strong>${percent(me.total_pct)}</strong></span>
+      <small class="mobile-only">Средний KPI · ${percent(average)} <b>Найти себя ↓</b></small></button>` :
+      `<div class="pulse-position mobile-only"><span>В рейтинге<strong>${participants.length}</strong></span><span>Средний KPI<strong>${percent(average)}</strong></span>
+      <small>Красная зона · ${participants.filter(item => item.zone === '🔴').length}${penalties ? ' · Штрафов: '+penalties : ''}</small></div>`}
     <div class="summary-card"><span>В рейтинге</span><strong>${participants.length}</strong></div>
     <div class="summary-card"><span>Средний KPI</span><strong>${percent(average)}</strong></div>
-    <div class="summary-card"><span>Штрафов</span><strong>${penalties}</strong></div>
+    ${penalties ? `<div class="summary-card"><span>Штрафов</span><strong>${penalties}</strong></div>` : ''}
+    ${me ? '<button id="findMe" class="secondary-button">Найти себя ↓</button>' : ''}
   `;
-}
-
-function renderStatus() {
-  const button = $('#monthStatusButton');
-  if (!state.me?.can_manage) {
-    button.hidden = true;
-    return;
-  }
-  button.hidden = false;
-  const closed = Boolean(state.monthStatus?.is_closed);
-  button.className = `status-button${closed ? ' closed' : ''}`;
-  button.textContent = closed ? '✓ Месяц закрыт' : 'Закрыть месяц';
-  button.title = closed && state.monthStatus?.snapshot
-    ? `Snapshot: ${state.monthStatus.snapshot.summary?.participants || 0} участников`
-    : '';
-}
-
-function renderMonthClosePreview(payload) {
-  const summary = payload.summary || {};
-  const zones = summary.zones || {};
-  const warnings = payload.warnings || [];
-  $('#monthCloseTitle').textContent = `Закрыть ${monthLabel(state.month)}?`;
-  $('#monthCloseContent').innerHTML = `
-    <div class="close-summary">
-      <div><span>Участников</span><strong>${summary.participants || 0}</strong></div>
-      <div><span>Средний KPI</span><strong>${percent(summary.average_pct)}</strong></div>
-      <div><span>Зоны</span><strong>${zones['🟢'] || 0} · ${zones['🟡'] || 0} · ${zones['🔴'] || 0}</strong></div>
-    </div>
-    <p class="close-period">Данные по ${dayLabel(payload.date, { year: true })}</p>
-    <h3 class="section-title">Предупреждения</h3>
-    <div class="close-warnings">
-      ${warnings.length ? warnings.map((warning) => {
-    const names = warning.employees
-      .slice(0, 4)
-      .map((employee) => escapeHtml(employee.nickname || employee.login))
-      .join(', ');
-    const remaining = warning.count - Math.min(warning.count, 4);
-    return `
-          <article class="close-warning">
-            <div>
-              <strong>${escapeHtml(warning.label)}</strong>
-              <span>${warning.count}</span>
-            </div>
-            <small>${names}${remaining > 0 ? ` и ещё ${remaining}` : ''}</small>
-          </article>
-        `;
-  }).join('') : `
-        <div class="close-ready">
-          Критичных предупреждений по данным месяца нет.
-        </div>
-      `}
-    </div>
-    <p class="close-note">
-      Предупреждения не блокируют закрытие. При повторном закрытии предыдущий
-      snapshot будет заменён текущими данными.
-    </p>
-  `;
-}
-
-async function openMonthCloseCheck() {
-  $('#monthCloseContent').innerHTML = '<div class="loading-card"></div>';
-  $('#confirmMonthClose').disabled = true;
-  monthCloseDialog.showModal();
-  try {
-    const params = new URLSearchParams({ month: state.month });
-    const payload = await api(`/api/month-close-check?${params}`);
-    renderMonthClosePreview(payload);
-    $('#confirmMonthClose').disabled = false;
-  } catch (error) {
-    $('#monthCloseContent').innerHTML = `
-      <div class="empty">${escapeHtml(error.message)}</div>
-    `;
-    showToast(error.message, true);
-  }
 }
 
 function rankMovement(item) {
@@ -386,8 +321,158 @@ function renderFreshness() {
   `;
 }
 
+function pulseGoals(metrics, explanation) {
+  const primary = ['reviews', 'forms', 'extensions'];
+  const progress = (item) => Math.min(100, Math.max(0, (item.ratio || 0) * 100));
+  const amount = (item) => number(item.fact, 2);
+  const target = (item) => number(item.target, 2);
+  const status = (item) => !item.target ? 'Нет нормы'
+    : item.needed > 0 ? 'Ещё ' + number(item.needed, 2)
+    : item.ratio > 1 ? percent(item.ratio) : 'Выполнено';
+  const rings = metrics.filter(item => primary.includes(item.key)).map(item => `
+    <button data-metric="${escapeHtml(item.key)}" class="pulse-ring ${item.ratio >= 1 ? 'done' : ''}">
+      <span style="--progress:${progress(item)}%"><b>${amount(item)}<small>/ ${target(item)}</small></b></span>
+      ${escapeHtml(item.label)}<small>${status(item)}</small>
+    </button>`).join('');
+  const plans = metrics.filter(item => !primary.includes(item.key) && item.target != null);
+  const bonuses = metrics.filter(item => item.target == null);
+  return `<section class="pulse-goals">
+    <h2>Цели месяца</h2>
+    <div class="pulse-rings">${rings}</div>
+    <div class="pulse-plans">${plans.map(item => `
+      <button data-metric="${escapeHtml(item.key)}">
+        ${escapeHtml(item.label)}
+        <strong>${amount(item)} <small>/ ${target(item)} ${escapeHtml(item.unit_label)}</small></strong>
+        <span class="pulse-track"><i style="width:${progress(item)}%"></i></span>
+        <small>${status(item)} · ${signedPercent(item.contribution_pct)} KPI</small>
+      </button>`).join('')}</div>
+    <h2>Бонусы</h2>
+    <div class="pulse-lines">
+      ${bonuses.map(item => `<button data-metric="${escapeHtml(item.key)}">
+        <span>${escapeHtml(item.label)} · ${amount(item)} ${escapeHtml(item.unit_label)}</span>
+        <b>${signedPercent(item.contribution_pct)} ›</b>
+      </button>`).join('')}
+      <div>Трансляция <b>${explanation.stream_bonus_pct ? signedPercent(explanation.stream_bonus_pct) : 'Не отмечена'}</b></div>
+      ${explanation.penalty_impact_pct ? `<button class="open-my-detail negative">Штрафы <b>−${percent(explanation.penalty_impact_pct)} ›</b></button>` : ''}
+    </div>
+  </section>`;
+}
+
+let pulseMode = 'kpi';
+let pulseSeries;
+let expandedAnalytics = false;
+
+function pulseDays() {
+  const first = pulseSeries.points.findIndex(point => point.label === state.day);
+  if (first < 0) return [];
+  const weekday = (new Date(state.day + 'T12:00:00').getDay() + 6) % 7;
+  return pulseSeries.points.slice(Math.max(0, first - weekday), first + 7 - weekday).map(point => {
+    const own = point.employees.find(row => row.login.toLowerCase() === state.myKpi.login.toLowerCase());
+    const selected = point.label === state.day;
+    return {
+      date: point.label, selected, team: point.team.kpi,
+      kpi: selected ? state.myKpi.total_pct : own?.kpi,
+      rank: selected ? state.myKpi.rank : own?.rank,
+      shifts: selected ? state.myKpi.shifts : own?.shifts,
+    };
+  });
+}
+
+function pulseChart(days, mode) {
+  const count = days.length;
+  if (!count) return '<p class="pulse-note">Нет истории на эту дату</p>';
+  const values = days.map(day => day[mode === 'trend' ? 'kpi' : mode]);
+  const valid = values.filter(value => value != null);
+  if (!valid.length) return '<p class="pulse-note">Нет данных за неделю</p>';
+  const low = Math.min(...valid);
+  const high = Math.max(...valid);
+  const x = i => (i + 0.5) * 350 / count;
+  const y = v => high === low ? 52 : 94 - (v - low) * 80 / (high - low);
+  const buttons = days.map((day,i) => `<button data-pulse-day="${day.date}" style="--day-left:${100*i/count}%;--day-width:${100/count}%"
+    aria-label="${dayLabel(day.date)}: ${values[i] == null ? 'нет данных' : ['kpi','trend'].includes(mode) ? percent(values[i]) : number(values[i])}"
+    aria-pressed="${day.selected}">${Number(day.date.slice(-2))}</button>`).join('');
+  let chart;
+  if (mode === 'trend') {
+    const line = values.map((v,i) => v == null ? '' : `${values[i-1] == null ? 'M' : 'L'}${x(i)} ${y(v)}`).join(' ');
+    const active = days.findIndex(day => day.selected);
+    chart = `<svg viewBox="0 0 350 110" aria-hidden="true">
+      <defs><linearGradient id="pulseFill" x2="0" y2="1"><stop stop-color="#aa79ff" stop-opacity=".65"/><stop offset="1" stop-color="#7940fe" stop-opacity=".02"/></linearGradient></defs>
+      <path d="M0 26H350 M0 63H350 M0 100H350" stroke="#ffffff25" stroke-dasharray="3 4"/>
+      ${valid.length === count ? `<path d="${line} L${x(count-1)} 110 L${x(0)} 110Z" fill="url(#pulseFill)"/>` : ''}
+      <path d="${line}" stroke="#c3a2ff" stroke-width="3" stroke-linejoin="round" fill="none"/>
+      <path d="M${x(active)} ${y(values[active])} V110" stroke="#ffca84" stroke-dasharray="3 3"/>
+      ${values.map((v,i) => v == null ? '' : `<circle cx="${x(i)}" cy="${y(v)}" r="${i===active?7:4}" fill="${i===active?'#ffca84':'#dfceff'}" stroke="#161133" stroke-width="2"/>`).join('')}
+    </svg>`;
+  } else {
+    const ceiling = Math.max(1, high, ...days.map(day => mode === 'kpi' ? day.team : 0));
+    const base = Math.min(0, low, ...days.map(day => mode === 'kpi' ? day.team : 0));
+    const bar = value => {
+      if (value == null) return '';
+      const height = mode === 'rank' ? (ceiling + 1 - value) / ceiling : Math.abs(value) / (ceiling-base);
+      return `<i style="height:${height*100}%;bottom:${(Math.min(0,value)-base)*100/(ceiling-base)}%"></i>`;
+    };
+    chart = `<div class="pulse-bars">${days.map(day => `<span class="${day.selected?'chosen':''}">${bar(day[mode])}${mode==='kpi'?bar(day.team):''}</span>`).join('')}</div>`;
+  }
+  return `<div class="pulse-chart">${chart}<div class="pulse-days">${buttons}</div></div>`;
+}
+
+function renderPulseCharts() {
+  const overview = $('#pulseOverview');
+  if (!overview || !state.myKpi) return;
+  const days = pulseSeries?.points ? pulseDays() : [];
+  const fallback = pulseSeries?.failed
+    ? '<button class="secondary-button" id="retryPulse">Повторить загрузку графика</button>'
+    : '<div class="pulse-note">Загружаем неделю…</div>';
+  overview.innerHTML = pulseSeries?.points ? pulseChart(days, 'trend') : fallback;
+  const me = state.myKpi;
+  const current = days.find(day => day.selected);
+  const modes = { kpi: 'KPI', rank: 'Место', shifts: 'Смены' };
+  const value = { kpi: percent(me.total_pct), rank: me.rank ?? '—', shifts: number(me.shifts) };
+  $('#pulseAnalytics').innerHTML = `
+    <div class="pulse-panel">
+      <div class="pulse-switch">${Object.entries(modes).map(([key,label]) =>
+        `<button data-pulse-mode="${key}" aria-pressed="${pulseMode===key}">${label}</button>`).join('')}</div>
+      <div class="pulse-score"><strong>${value[pulseMode]}</strong><span class="desktop-only">${dayLabel(state.day)}</span>
+        <small class="mobile-only">${pulseMode === 'kpi' && current ? 'Команда · '+percent(current.team) : 'С начала месяца'}</small></div>
+      ${pulseSeries?.points ? pulseChart(days, pulseMode) : fallback.replace('retryPulse','retryAnalytics')}
+      ${pulseMode==='kpi' ? '<p class="pulse-legend">Мой KPI <span>Среднее по команде</span></p>' : ''}
+    </div>
+    <div class="pulse-panel">
+      <h2>Срез за месяц</h2>
+      <div class="pulse-lines">
+        <div class="${pulseMode === 'kpi' ? 'desktop-only' : ''}">Мой KPI <b>${percent(me.total_pct)}</b></div>
+        <div>Взвешенный KPI <b>${percent(me.weighted_pct)}</b></div>
+        ${current ? `<div class="${pulseMode === 'kpi' ? 'desktop-only' : ''}">Средний KPI <b>${percent(current.team)}</b></div>
+        <div>Разница со средним <b>${signedPercent(me.total_pct-current.team).replace('%',' п.п.')}</b></div>` : ''}
+      </div>
+      <button class="secondary-button" id="advancedAnalytics" aria-expanded="${expandedAnalytics}">Расширенная аналитика ${expandedAnalytics?'⌃':'⌄'}</button>
+    </div>`;
+}
+
+async function loadPulseSeries() {
+  if (!state.myKpi || state.me.can_edit_settings) return;
+  const month = state.month;
+  if (pulseSeries?.month === month && !pulseSeries.failed && Date.now() - pulseSeries.created < 60000) {
+    renderPulseCharts();
+    return;
+  }
+  const request = { month, created: Date.now() };
+  pulseSeries = request;
+  renderPulseCharts();
+  try {
+    const data = await api('/api/kpi/analytics?' + new URLSearchParams({ mode: 'daily', month }));
+    if (!Array.isArray(data.points)) throw new Error('Нет данных для графика');
+    request.points = data.points;
+    const lastDate = data.points.at(-1)?.label;
+    if (pulseSeries === request && lastDate) analyticsCache.set(`daily:${month}:${lastDate}`, data);
+  } catch {
+    request.failed = true;
+  }
+  if (pulseSeries === request && state.month === month) renderPulseCharts();
+}
+
 function explanationMetric(item, compact = false) {
-  const target = item.target == null
+  const target = item.calculation_type ? escapeHtml(item.calculation_type_label) : item.target == null
     ? `Каждая инициатива добавляет ${percent(item.bonus_per_item)} к итоговому KPI`
     : `Норма на ${number(state.myKpi?.shifts || 0)} смен: ${number(item.target)}`;
   const needed = item.target != null && item.needed > 0
@@ -395,13 +480,13 @@ function explanationMetric(item, compact = false) {
     : '<small class="metric-done">Норма выполнена</small>';
   return `
     <button class="explanation-metric${compact ? ' compact' : ''}" type="button"
-      data-metric="${item.key}">
+      data-metric="${escapeHtml(item.key)}">
       <div>
         <span>${escapeHtml(item.label)}</span>
         <small>${target}</small>
       </div>
       <div class="explanation-values">
-        <strong>${number(item.fact)} · ${percent(item.ratio)}</strong>
+        <strong>${number(item.fact, 2)}${item.target == null ? "" : " · "+percent(item.ratio)}</strong>
         <em>Вклад ${signedPercent(item.contribution_pct)}</em>
         ${item.target == null ? '' : needed}
       </div>
@@ -446,7 +531,7 @@ function renderMyKpi() {
           <div><span>В рейтинге</span><strong>${participants.length}</strong></div>
           <div><span>Средний KPI</span><strong>${percent(average)}</strong></div>
           <div><span>Красная зона</span><strong>${redZone}</strong></div>
-          <div><span>Штрафы</span><strong>${activePenaltiesCount}</strong></div>
+          ${activePenaltiesCount ? `<div><span>Штрафы</span><strong>${activePenaltiesCount}</strong></div>` : ''}
           <div><span>Без смен</span><strong>${noShifts}</strong></div>
         </div>
         <div class="owner-movements">
@@ -478,52 +563,27 @@ function renderMyKpi() {
   const greenText = pace.gap_to_green_pct > 0
     ? `До среднего команды: ${percent(pace.gap_to_green_pct)}`
     : 'Не ниже среднего команды';
-  const adjustments = [
-    explanation.penalty_impact_pct
-      ? `<span class="negative">Штрафы −${percent(explanation.penalty_impact_pct)}</span>`
-      : '',
-    explanation.stream_bonus_pct
-      ? `<span class="positive">Трансляция +${percent(explanation.stream_bonus_pct)}</span>`
-      : '',
-  ].filter(Boolean).join('');
-
   container.innerHTML = `
-    <article class="my-hero">
-      <div class="my-hero-head">
-        <div>
-          <p class="eyebrow">${escapeHtml(employee.login)} · ${dayLabel(state.day)}</p>
-          <h2>${escapeHtml(employee.nickname)}</h2>
+    <article class="my-hero pulse-panel">
+      <div class="pulse-score">
+        <div><small class="desktop-only">${dayLabel(state.day)} · Мой KPI</small>
+          <strong>${percent(employee.total_pct)}</strong></div>
+        <div><b class="desktop-only">${employee.rank ? employee.rank+' место' : 'Без места'}</b>
+          ${employee.kpi_change == null ? '' : `<small class="${employee.kpi_change < 0?'negative':'positive'}">${signedPercent(employee.kpi_change).replace('%',' п.п.')} за день</small>`}
         </div>
-        <span class="zone-badge">${employee.zone}</span>
       </div>
-      <div class="my-score-grid">
-        <div>
-          <span>Мой KPI</span>
-          <strong>${percent(employee.total_pct)}</strong>
-          ${kpiMovement(employee)}
-        </div>
-        <div>
-          <span>Место</span>
-          <strong>${employee.rank ?? '—'}</strong>
-          ${rankMovement(employee)}
-        </div>
-        <div>
-          <span>Смены</span>
-          <strong>${number(employee.shifts)}</strong>
-        </div>
+      <div id="pulseOverview"></div>
+      <div class="pulse-quick">
+        <button id="pulseRating">Рейтинг <b>${employee.rank ?? '—'} из ${state.employees.filter(e=>e.shifts>0).length} ›</b></button>
+        <button data-metric="shifts">Смены <b>${number(employee.shifts)} ›</b></button>
       </div>
       <div class="pace-card">
-        <div>
-          <span>Прогноз по фактически отработанным сменам</span>
-          <strong>${paceText}</strong>
-        </div>
+        <div><span>Прогноз по отработанным сменам</span><strong>${paceText}</strong></div>
         <small>${greenText}</small>
       </div>
-      ${adjustments ? `<div class="adjustments">${adjustments}</div>` : ''}
-      <button class="secondary-button open-my-detail" type="button">
-        Открыть полную карточку
-      </button>
+      <button class="secondary-button open-my-detail" type="button">Полная карточка · ${employee.zone} ›</button>
     </article>
+    ${pulseGoals(metrics, explanation)}
     <details id="kpiExplanation" class="explanation-card"${storedKpiExplanationOpen() ? ' open' : ''}>
       <summary class="explanation-heading">
         <div>
@@ -566,10 +626,11 @@ function renderManagerFilters() {
     return;
   }
   toggle.hidden = false;
-  panel.hidden = state.managerFiltersCollapsed;
+  const expanded = employeeDesktopViewport.matches ? !state.managerFiltersCollapsed : $('#filterSheet').open;
+  panel.hidden = !expanded;
   $('#managerFilterContent').hidden = false;
   toggle.setAttribute(
-    'aria-expanded', String(!state.managerFiltersCollapsed),
+    'aria-expanded', String(expanded),
   );
   const clubs = [...new Set(
     state.employees.flatMap((employee) => employee.clubs || []),
@@ -585,10 +646,13 @@ function renderManagerFilters() {
   const attentionCount = state.employees.filter((item) => item.needs_attention).length;
   $('#attentionCount').textContent = attentionCount;
   $('#attentionToggle').classList.toggle('active', state.filters.attention);
+  $('#penaltyToggle').classList.toggle('active', !!state.filters.penalty);
+  $('#penaltyToggle').setAttribute('aria-pressed', String(!!state.filters.penalty));
   const activeFilterCount = [
     state.filters.club,
     state.filters.zone,
     state.filters.attention,
+    state.filters.penalty,
   ].filter(Boolean).length;
   $('#managerFiltersCount').textContent = activeFilterCount || '';
   $('#ratingTitle').textContent = state.filters.attention
@@ -596,6 +660,8 @@ function renderManagerFilters() {
     : 'Рейтинг команды';
 }
 
+const shiftForms = new Intl.PluralRules('ru');
+const shiftLabels = {one: 'смена', few: 'смены', many: 'смен', other: 'смены'};
 function renderEmployees() {
   const query = $('#searchInput').value.trim().toLowerCase();
   const rows = state.employees
@@ -604,6 +670,7 @@ function renderEmployees() {
       !state.me?.can_manage
       || (
         (!state.filters.attention || item.needs_attention)
+        && (!state.filters.penalty || activePenalties(item.login).length)
         && (!state.filters.club || (item.clubs || []).includes(state.filters.club))
         && (!state.filters.zone || item.zone === state.filters.zone)
       )
@@ -621,6 +688,8 @@ function renderEmployees() {
     });
 
   $('#resultCount').textContent = `${rows.length} из ${state.employees.length}`;
+  $('#resultCount').classList.toggle('desktop-only', !query);
+  $('#showRating').textContent = `Показать · ${rows.length}`;
   if (!rows.length) {
     employeeList.innerHTML = '<div class="empty">Ничего не найдено</div>';
     return;
@@ -633,7 +702,7 @@ function renderEmployees() {
       )).join('')
       : '';
     return `
-      <article class="employee-card" data-login="${escapeHtml(item.login)}" role="button" tabindex="0" aria-label="Карточка ${escapeHtml(item.nickname)}">
+      <article class="employee-card ${item.login === state.myKpi?.login ? 'is-me' : ''}" data-login="${escapeHtml(item.login)}" role="button" tabindex="0" aria-label="Карточка ${escapeHtml(item.nickname)}">
         <div class="employee-head">
           <div>
             <div class="employee-name">${escapeHtml(item.nickname)}</div>
@@ -644,7 +713,7 @@ function renderEmployees() {
         <div class="employee-stats">
           <div class="employee-stat">
             <span>Рейтинг</span>
-            <strong>${item.rank ?? '—'}</strong>
+            <strong data-zone="${escapeHtml(item.zone)}">${item.rank ?? '—'}</strong>
             ${rankMovement(item)}
           </div>
           <div class="employee-stat featured">
@@ -655,6 +724,8 @@ function renderEmployees() {
           <div class="employee-stat">
             <span>Смен</span>
             <strong>${number(item.shifts)} <em>(${number(item.weighted_shifts)})</em></strong>
+            <small class="mobile-only">${shiftLabels[shiftForms.select(item.shifts)]}</small>
+            ${penaltyCount ? `<small class="mobile-only penalty-flag">−${penaltyCount * 10}%</small>` : ''}
           </div>
         </div>
         ${hashtagChips(item)}
@@ -705,8 +776,8 @@ function metric(label, key, fact, ratio, explanation = null) {
        · вклад ${signedPercent(explanation.contribution_pct)}`;
   }
   return `
-    <button class="metric-row" type="button" data-metric="${key}">
-      <span>${label}<small>${details}</small></span>
+    <button class="metric-row" type="button" data-metric="${escapeHtml(key)}">
+      <span>${escapeHtml(label)}<small>${details}</small></span>
       <strong>${number(fact)} · ${percent(ratio)}</strong>
       <b aria-hidden="true">›</b>
     </button>
@@ -759,9 +830,9 @@ function renderDialog(employee) {
       <h3 class="section-title">Другие активности</h3>
       ${hashtagChips(employee, true)}
     ` : ''}
-    <h3 class="section-title">Штрафы</h3>
+    ${penalties.length ? `<h3 class="section-title">Штрафы</h3>
     <div class="penalty-list">
-      ${penalties.length ? penalties.map((item) => `
+      ${penalties.map((item) => `
         <div class="penalty-item ${item.status === 'cancelled' ? 'cancelled' : ''}">
           <span class="penalty-meta">${item.status === 'active' ? '−10% KPI' : 'Отменён'} · ${escapeHtml(item.created_by_login || '—')}</span>
           <p>${escapeHtml(item.reason)}</p>
@@ -769,8 +840,8 @@ function renderDialog(employee) {
             ? `<button class="danger-button cancel-penalty" data-id="${item.id}">Отменить</button>`
             : ''}
         </div>
-      `).join('') : '<div class="empty compact">Штрафов нет</div>'}
-    </div>
+      `).join('')}
+    </div>` : ''}
     ${state.me.can_manage ? `
       <div class="manager-actions">
         <label class="stream-toggle">
@@ -827,6 +898,8 @@ async function showMetricEntries(metricKey) {
 
 async function loadData() {
   const requestId = ++state.dataRequest;
+  const selectedLogin = employeeDialog.open ? state.selected?.login : null;
+  if (selectedLogin) employeeDialog.close();
   employeeList.innerHTML = '<div class="loading-card"></div><div class="loading-card"></div>';
   try {
     const params = new URLSearchParams({ month: state.month, date: state.day });
@@ -836,19 +909,24 @@ async function loadData() {
     state.month = payload.month;
     state.employees = payload.employees;
     state.penalties = payload.penalties;
-    state.monthStatus = payload.month_status;
     state.myKpi = payload.my_kpi;
     state.freshness = payload.freshness;
     $('#datePicker').value = state.day;
     $('#dateDisplay').textContent = numericDayLabel(state.day);
     renderSummary();
-    renderStatus();
     renderFreshness();
     renderMyKpi();
+    syncPulseVisibility();
+    loadPulseSeries();
+    if (!$('#analyticsView').hidden && !state.analytics) loadAnalytics();
     renderManagerFilters();
     renderEmployees();
+    const selected = selectedLogin && state.employees.find(item => item.login === selectedLogin);
+    if (selected && !$('#ratingView').hidden) renderDialog(selected);
   } catch (error) {
     if (requestId !== state.dataRequest) return;
+    $('#summary').replaceChildren();
+    $('#pulseAnalytics').textContent = error.message;
     employeeList.innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
     $('#myKpi').innerHTML = `<div class="empty">${escapeHtml(error.message)}</div>`;
     showToast(error.message, true);
@@ -1349,7 +1427,7 @@ async function initialize() {
     $('#kpiUserName').textContent = `Команда OMG VR · ${state.me.name}`;
     $('#userBadge').textContent = state.me.role_name;
     $('#userBadge').classList.remove('skeleton');
-    $('#myKpiTab').textContent = state.me.can_edit_settings ? 'Команда' : 'Мой KPI';
+    $('#myKpiTab span').textContent = state.me.can_edit_settings ? 'Команда' : 'Мой KPI';
     if (state.me.can_edit_settings) {
       $('#settingsTab').hidden = false;
       document.querySelector('.view-tabs').classList.add('owner-tabs');
@@ -1405,6 +1483,14 @@ $('#managerFilters').addEventListener('change', (event) => {
 });
 
 $('#managerFiltersToggle').addEventListener('click', () => {
+  if (!employeeDesktopViewport.matches) {
+    const sheet = $('#filterSheet');
+    sheet.append($('#managerFilters'));
+    sheet.showModal();
+    renderManagerFilters();
+    $('#showRating').focus();
+    return;
+  }
   state.managerFiltersCollapsed = !state.managerFiltersCollapsed;
   try {
     localStorage.setItem(
@@ -1417,6 +1503,20 @@ $('#managerFiltersToggle').addEventListener('click', () => {
   renderManagerFilters();
 });
 
+$('#showRating').addEventListener('click', () => $('#filterSheet').close());
+$('#filterSheet').addEventListener('click', event => {
+  if (event.target === event.currentTarget) event.currentTarget.close();
+});
+$('#filterSheet').addEventListener('close', () => {
+  $('#filterSheet').after($('#managerFilters'));
+  renderManagerFilters();
+});
+employeeDesktopViewport.addEventListener('change', renderManagerFilters);
+$('#penaltyToggle').addEventListener('click', () => {
+  state.filters.penalty = !state.filters.penalty;
+  renderManagerFilters();
+  renderEmployees();
+});
 $('#attentionToggle').addEventListener('click', () => {
   state.filters.attention = !state.filters.attention;
   renderManagerFilters();
@@ -1441,6 +1541,58 @@ $('#sortSelect').addEventListener('change', (event) => {
   renderEmployees();
 });
 
+function hasPulse() {
+  return state.myKpi && !state.me?.can_edit_settings;
+}
+
+function syncPulseVisibility() {
+  const view = document.querySelector('.view-tab.active').dataset.view;
+  const analytics = view === 'analytics';
+  $('#pulseAnalytics').hidden = !analytics || !hasPulse();
+  $('#analyticsView').hidden = !analytics || (hasPulse() && !expandedAnalytics);
+  document.body.dataset.kpiView = view;
+  document.querySelector('.topbar h1').textContent = {
+    my: state.me?.can_edit_settings ? 'Команда' : 'Моя неделя',
+    rating: 'Рейтинг', analytics: 'Аналитика', settings: 'Настройки',
+  }[view];
+  syncKpiDesktopPresentation();
+}
+
+document.querySelector('.shell').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.dataset.pulseDay) {
+    $('#datePicker').value = button.dataset.pulseDay;
+    $('#datePicker').dispatchEvent(new Event('change'));
+  }
+  if (button.dataset.pulseMode) {
+    pulseMode = button.dataset.pulseMode;
+    renderPulseCharts();
+  }
+  if (button.id === 'retryPulse' || button.id === 'retryAnalytics') loadPulseSeries();
+  if (button.id === 'advancedAnalytics') {
+    expandedAnalytics = !expandedAnalytics;
+    syncPulseVisibility();
+    renderPulseCharts();
+    if (expandedAnalytics) {
+      if (!state.analytics) loadAnalytics();
+      $('#analyticsView').scrollIntoView({block:'start'});
+    }
+  }
+  if (button.id === 'pulseRating' || (button.id === 'myPosition' && employeeDesktopViewport.matches)) {
+    setKpiView(button.id === 'pulseRating' ? 'rating' : 'my');
+    window.scrollTo(0, 0);
+  }
+  if (button.id === 'findMe' || (button.id === 'myPosition' && !employeeDesktopViewport.matches)) {
+    $('#searchInput').value = '';
+    if (state.me.can_manage) $('#resetFilters').click();
+    renderEmployees();
+    const card = employeeList.querySelector('.is-me');
+    if (card) card.scrollIntoView({block:'center'});
+    else showToast('Пока нет в рейтинге');
+  }
+});
+
 async function setKpiView(view) {
   const tab = document.querySelector(`.view-tab[data-view="${view}"]`);
   if (!tab || tab.hidden) return;
@@ -1452,16 +1604,15 @@ async function setKpiView(view) {
   const settings = view === 'settings';
   $('#myView').hidden = view !== 'my';
   $('#ratingView').hidden = view !== 'rating';
-  $('#analyticsView').hidden = !analytics;
+  syncPulseVisibility();
   $('#settingsView').hidden = !settings;
-  syncKpiDesktopPresentation();
-  if (analytics && !state.analytics) await loadAnalytics();
+  if (analytics && !$('#analyticsView').hidden && !state.analytics) await loadAnalytics();
   if (settings && !state.settings) await loadSettings();
 }
 
 document.querySelector('.view-tabs').addEventListener('click', async (event) => {
   const tab = event.target.closest('[data-view]');
-  if (tab) await setKpiView(tab.dataset.view);
+  if (tab) { window.scrollTo(0, 0); await setKpiView(tab.dataset.view); }
 });
 employeeList.addEventListener('keydown', (event) => {
   if (event.key !== 'Enter' && event.key !== ' ') return;
@@ -1498,7 +1649,7 @@ $('#myKpi').addEventListener('click', async (event) => {
 });
 
 $('#freshness').addEventListener('click', (event) => {
-  if (event.target.closest('#refreshKpi')) loadData();
+  if (event.target.closest('#refreshKpi')) { pulseSeries = null; loadData(); }
 });
 
 $('#analyticsMode').addEventListener('change', () => loadAnalytics());
@@ -1547,7 +1698,7 @@ $('#settingsForm').addEventListener('submit', async (event) => {
         clubs,
       }),
     });
-    analyticsCache.clear();
+    analyticsCache.clear(); pulseSeries = null;
     state.analytics = null;
     renderSettings();
     showToast(`Настройки действуют с ${monthLabel($('#settingsMonth').value)}`);
@@ -1595,7 +1746,7 @@ $('#customGoalForm').addEventListener('submit', async (event) => {
         allow_overfulfillment: $('#goalOverfill').checked,
       }),
     });
-    analyticsCache.clear();
+    analyticsCache.clear(); pulseSeries = null;
     state.analytics = null;
     renderSettings();
     customGoalDialog.close();
@@ -1615,7 +1766,7 @@ $('#disableCustomGoal').addEventListener('click', async () => {
       method: 'POST',
       body: JSON.stringify({ month: $('#settingsMonth').value }),
     });
-    analyticsCache.clear();
+    analyticsCache.clear(); pulseSeries = null;
     state.analytics = null;
     renderSettings();
     customGoalDialog.close();
@@ -1685,7 +1836,7 @@ employeeDialog.addEventListener('click', async (event) => {
         }),
       });
       showToast('Отметка трансляции сохранена');
-      analyticsCache.clear();
+      analyticsCache.clear(); pulseSeries = null;
       state.analytics = null;
       employeeDialog.close();
       await loadData();
@@ -1704,7 +1855,7 @@ employeeDialog.addEventListener('click', async (event) => {
         body: JSON.stringify({ reason }),
       });
       showToast('Штраф отменён');
-      analyticsCache.clear();
+      analyticsCache.clear(); pulseSeries = null;
       state.analytics = null;
       employeeDialog.close();
       await loadData();
@@ -1728,50 +1879,10 @@ $('#penaltyForm').addEventListener('submit', async (event) => {
     penaltyDialog.close();
     employeeDialog.close();
     showToast('Штраф −10% добавлен');
-    analyticsCache.clear();
+    analyticsCache.clear(); pulseSeries = null;
     state.analytics = null;
     await loadData();
   } catch (error) {
-    showToast(error.message, true);
-  }
-});
-
-$('#monthStatusButton').addEventListener('click', async () => {
-  const closed = Boolean(state.monthStatus?.is_closed);
-  if (!closed) {
-    await openMonthCloseCheck();
-    return;
-  }
-  if (!window.confirm(`Переоткрыть ${monthLabel(state.month)}?`)) return;
-  try {
-    state.monthStatus = await api('/api/month-status', {
-      method: 'POST',
-      body: JSON.stringify({ month: state.month, is_closed: false }),
-    });
-    renderStatus();
-    analyticsCache.clear();
-    state.analytics = null;
-    showToast('Месяц снова открыт');
-  } catch (error) {
-    showToast(error.message, true);
-  }
-});
-
-$('#confirmMonthClose').addEventListener('click', async () => {
-  const button = $('#confirmMonthClose');
-  button.disabled = true;
-  try {
-    state.monthStatus = await api('/api/month-status', {
-      method: 'POST',
-      body: JSON.stringify({ month: state.month, is_closed: true }),
-    });
-    monthCloseDialog.close();
-    renderStatus();
-    analyticsCache.clear();
-    state.analytics = null;
-    showToast('Месяц закрыт, snapshot сохранён');
-  } catch (error) {
-    button.disabled = false;
     showToast(error.message, true);
   }
 });

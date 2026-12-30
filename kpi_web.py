@@ -61,7 +61,6 @@ from kpi_calculator import (
     disable_custom_goal,
     get_hashtag_entries,
     get_hashtag_summaries,
-    get_month_status,
     get_metric_entries,
     get_kpi_freshness,
     get_kpi_settings,
@@ -70,7 +69,6 @@ from kpi_calculator import (
     list_penalties,
     save_kpi_settings,
     save_custom_goal,
-    set_month_status,
     set_monthly_stream,
 )
 from permissions import (
@@ -3815,137 +3813,6 @@ def _attention_reasons(row):
     return reasons
 
 
-def _snapshot_employee(row):
-    fields = (
-        'login',
-        'nickname',
-        'role',
-        'role_name',
-        'clubs',
-        'shifts',
-        'weighted_shifts',
-        'reviews',
-        'reviews_pct',
-        'forms',
-        'forms_pct',
-        'extensions',
-        'extensions_pct',
-        'certificates',
-        'certificates_pct',
-        'subscriptions',
-        'subscriptions_pct',
-        'initiatives',
-        'initiatives_pct',
-        'custom_goals',
-        'custom_goals_pct',
-        'penalties',
-        'penalty_impact',
-        'stream',
-        'stream_bonus',
-        'total_pct',
-        'weighted_pct',
-        'rank',
-        'average_pct',
-        'zone',
-    )
-    return {
-        field: row.get(field)
-        for field in fields
-    }
-
-
-def _month_close_preview(month):
-    selected_day = _default_day(month)
-    active_logins = _active_employee_logins()
-    rows = calculate_monthly_kpi(
-        month,
-        employee_logins=active_logins,
-        period_end=selected_day,
-    )
-    metadata = _employee_metadata(active_logins, month)
-    for row in rows:
-        row.update(metadata.get(row['login'], {
-            'role': None,
-            'role_name': 'Неизвестно',
-            'clubs': [],
-        }))
-
-    participants = [row for row in rows if float(row.get('shifts', 0) or 0) > 0]
-    no_shifts = [row for row in rows if float(row.get('shifts', 0) or 0) <= 0]
-    red_zone = [row for row in participants if row.get('zone') == '🔴']
-    penalties = [
-        row
-        for row in rows
-        if int(row.get('penalties', 0) or 0) > 0
-    ]
-    no_kpi = []
-    for row in participants:
-        metric_total = sum(
-            float(row.get(field, 0) or 0)
-            for field in (
-                'reviews',
-                'forms',
-                'extensions',
-                'certificates',
-                'subscriptions',
-                'initiatives',
-            )
-        )
-        metric_total += sum(
-            float(goal.get('fact', 0) or 0)
-            for goal in row.get('custom_goals', [])
-        )
-        if metric_total == 0:
-            no_kpi.append(row)
-
-    warning_specs = (
-        ('no_shifts', 'Активные сотрудники без смен', no_shifts),
-        ('no_kpi', 'Есть смены, но нет KPI-записей', no_kpi),
-        ('red_zone', 'Сотрудники в красной зоне', red_zone),
-        ('penalties', 'Сотрудники с активными штрафами', penalties),
-    )
-    warnings = [
-        {
-            'key': key,
-            'label': label,
-            'count': len(items),
-            'employees': [
-                {
-                    'login': item.get('login'),
-                    'nickname': item.get('nickname'),
-                }
-                for item in items
-            ],
-        }
-        for key, label, items in warning_specs
-        if items
-    ]
-    average = (
-        sum(float(row.get('total_pct', 0) or 0) for row in participants)
-        / len(participants)
-        if participants else 0
-    )
-    zones = {
-        zone: sum(row.get('zone') == zone for row in participants)
-        for zone in ('🟢', '🟡', '🔴')
-    }
-    summary = {
-        'active_employees': len(rows),
-        'participants': len(participants),
-        'average_pct': average,
-        'zones': zones,
-        'warnings': sum(warning['count'] for warning in warnings),
-    }
-    return {
-        'period_month': month,
-        'date': selected_day,
-        'generated_at': datetime.now(UTC).isoformat(),
-        'summary': summary,
-        'warnings': warnings,
-        'employees': [_snapshot_employee(row) for row in rows],
-    }
-
-
 @app.before_request
 def track_api_request():
     g.request_id = uuid.uuid4().hex[:16]
@@ -6202,7 +6069,6 @@ def api_kpi():
     payload = {
         'month': month[:7],
         'date': selected_day,
-        'month_status': get_month_status(month),
         'employees': rows,
         'penalties': penalties,
         'my_kpi': current_employee,
@@ -6546,37 +6412,6 @@ def api_set_stream():
     )
     _clear_analytics_cache()
     return jsonify({'status': 'saved'})
-
-
-@app.post('/api/month-status')
-@require_manager
-def api_month_status():
-    payload = request.get_json(silent=True) or {}
-    month = _validate_month(payload.get('month'))
-    is_closed = bool(payload.get('is_closed'))
-    snapshot = _month_close_preview(month) if is_closed else None
-    status = set_month_status(
-        month,
-        is_closed,
-        _actor_login(),
-        snapshot=snapshot,
-    )
-    _clear_analytics_cache()
-    return jsonify(status)
-
-
-@app.get('/api/month-close-check')
-@require_manager
-def api_month_close_check():
-    month = _validate_month(request.args.get('month'))
-    preview = _month_close_preview(month)
-    return jsonify({
-        'period_month': preview['period_month'],
-        'date': preview['date'],
-        'generated_at': preview['generated_at'],
-        'summary': preview['summary'],
-        'warnings': preview['warnings'],
-    })
 
 
 def main():

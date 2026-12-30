@@ -5,19 +5,17 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#01032b">
   <title>KPI OMG VR</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
-  <link href="https://fonts.cdnfonts.com/css/furore" rel="stylesheet">
-  <link rel="stylesheet" href="/static/styles.css?v=20260904-3">
+  <link rel="stylesheet" href="/static/styles.css?v=20261230-1">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/static/app_ux.css?v=20260915-1">
   <link rel="stylesheet" href="/static/desktop_shell.css?v=20261030-2">
-  <link rel="stylesheet" href="/static/kpi_desktop.css?v=20261031-1">
+  <link rel="stylesheet" href="/static/kpi_desktop.css?v=20261230-1">
+  <link rel="stylesheet" href="/static/kpi_pulse.css?v=20261230-2">
 </head>
 <body class="desktop-enabled desktop-dark kpi-desktop">
   <main class="shell">
     <header class="topbar">
+      <a class="pulse-brand" href="/" aria-label="OMG VR · Главная">OMG <b>VR</b></a>
       <div>
         <p id="kpiUserName" class="eyebrow">Команда OMG VR</p>
         <h1>OMG KPI</h1>
@@ -26,10 +24,10 @@
     </header>
 
     <nav class="view-tabs" aria-label="Разделы KPI">
-      <button id="myKpiTab" class="view-tab active" type="button" data-view="my">Мой KPI</button>
-      <button class="view-tab" type="button" data-view="rating">Рейтинг</button>
-      <button class="view-tab" type="button" data-view="analytics">Аналитика</button>
-      <button id="settingsTab" class="view-tab" type="button" data-view="settings" hidden>Настройки</button>
+      <button id="myKpiTab" class="view-tab active" type="button" data-view="my"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11 12 3l9 8v9h-6v-7H9v7H3Z"/></svg><span>Мой KPI</span></button>
+      <button class="view-tab" type="button" data-view="rating"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20v-7h4v7m2 0V4h4v16m2 0V9h4v11"/></svg><span>Рейтинг</span></button>
+      <button class="view-tab" type="button" data-view="analytics"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg><span>Аналитика</span></button>
+      <button id="settingsTab" class="view-tab" type="button" data-view="settings" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M3 12h18M3 18h18M8 3v6m8 0v6m-8 0v6"/></svg><span>Настройки</span></button>
     </nav>
 
     <section class="period-panel">
@@ -40,7 +38,6 @@
         <input id="datePicker" type="date" aria-label="Выбрать дату">
       </label>
       <button id="nextDay" class="icon-button" aria-label="Следующий день">›</button>
-      <button id="monthStatusButton" class="status-button" hidden></button>
     </section>
 
     <section id="myView" class="my-view">
@@ -66,20 +63,23 @@
       <section class="rating-controls" aria-label="Управление рейтингом">
         <label class="rating-sort">
           <span>Сортировка</span>
-          <select id="sortSelect">
+          <svg class="mobile-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20V4L3 8m4-4 4 4m6-4v16l4-4m-4 4-4-4"/></svg>
+          <select id="sortSelect" aria-label="Сортировка">
             <option value="rating">По рейтингу</option>
             <option value="shifts">По сменам</option>
             <option value="name">По имени</option>
           </select>
           <b aria-hidden="true">⌄</b>
         </label>
-        <button id="managerFiltersToggle" class="manager-filters-toggle" type="button" aria-expanded="false" hidden>
+        <button id="managerFiltersToggle" class="manager-filters-toggle" type="button" aria-label="Фильтры и Excel" aria-expanded="false" hidden>
+          <svg class="mobile-only" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
           <span>Фильтры</span>
           <strong id="managerFiltersCount"></strong>
           <b aria-hidden="true">⌄</b>
         </button>
       </section>
 
+      <dialog id="filterSheet" class="dialog" aria-label="Фильтры рейтинга"></dialog>
       <section id="managerFilters" class="manager-filters" hidden>
         <div class="manager-filter-heading">
           <div>
@@ -112,11 +112,13 @@
             </button>
             <button id="resetFilters" class="reset-filters" type="button">Сбросить</button>
           </div>
+          <button id="penaltyToggle" class="attention-toggle" type="button">С активными штрафами</button>
           <button id="exportKpiExcel" class="manager-export-button" type="button">
             <span><strong>Отправить Excel</strong><small>Полный месяц · придёт в чат с ботом</small></span>
             <b>→ XLSX</b>
           </button>
         </div>
+        <button id="showRating" class="primary-button mobile-only" type="button">Показать</button>
       </section>
 
       <div class="kpi-rating-workspace">
@@ -131,6 +133,7 @@
       </div>
     </section>
 
+    <section id="pulseAnalytics" hidden></section>
     <section id="analyticsView" class="analytics-view" hidden>
       <section class="analytics-controls">
         <label class="control-field">
@@ -407,29 +410,10 @@
     <div id="entriesContent" class="entries-list"></div>
   </dialog>
 
-  <dialog id="monthCloseDialog" class="dialog dialog-small">
-    <div class="dialog-header">
-      <div>
-        <p class="eyebrow">Проверка месяца</p>
-        <h2 id="monthCloseTitle">Закрытие KPI</h2>
-      </div>
-      <button type="button" class="icon-button close-dialog" aria-label="Закрыть">×</button>
-    </div>
-    <div id="monthCloseContent">
-      <div class="loading-card"></div>
-    </div>
-    <div class="month-close-actions">
-      <button id="confirmMonthClose" class="primary-button" type="button">
-        Всё равно закрыть месяц
-      </button>
-      <button class="secondary-button close-dialog" type="button">Отмена</button>
-    </div>
-  </dialog>
-
   <div id="toast" class="toast" role="status"></div>
   <script src="/static/app_ux.js?v=20261123-1"></script>
   <script src="/static/desktop_shell.js?v=20261030-2"></script>
-  <script src="/static/app.js?v=20261123-1"></script>
+  <script src="/static/app.js?v=20261230-2"></script>
   <script src="/static/swipe_navigation.js?v=20260915-1"></script>
   <script src="/static/employee_preview.js?v=20261030-2"></script>
 </body>

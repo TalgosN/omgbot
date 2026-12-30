@@ -12,12 +12,11 @@
   .kpi-desktop .view-tabs:not(.owner-tabs) .view-tab[data-view="analytics"] { grid-column:1/-1; }
   .kpi-desktop .period-panel { grid-column:1/9; grid-row:2; display:grid; grid-template-columns:42px minmax(150px,1fr) 42px minmax(270px,.85fr); align-items:center; align-self:stretch; min-height:124px; margin:0; gap:10px 14px; padding:16px; }
   .kpi-desktop .period-panel.context-only { grid-template-columns:1fr; place-items:center; text-align:center; }
-  .kpi-desktop .period-panel.context-only .icon-button,.kpi-desktop .period-panel.context-only .status-button { display:none; }
+  .kpi-desktop .period-panel.context-only .icon-button { display:none; }
   .kpi-desktop .period-panel.context-only .date-label { grid-column:1; }
   .kpi-desktop .date-label { grid-column:auto; min-width:0; }
   .kpi-desktop .date-label > span { font-size:12px; }
   .kpi-desktop .date-label > strong { font-size:22px; }
-  .kpi-desktop .status-button { grid-column:1/4; width:100%; min-height:36px; padding:10px; font-size:13px; }
   .kpi-desktop .my-view { padding-top:0; }
   .kpi-desktop .freshness-card { width:fit-content; max-width:100%; margin-bottom:18px; padding:14px 16px; gap:24px; }
   .kpi-desktop .period-panel > .freshness-card { grid-column:4; grid-row:1/3; width:100%; margin:0; border-color:rgba(110,242,178,.17); background:rgba(110,242,178,.045); box-shadow:none; }

@@ -184,7 +184,7 @@ def prepare_database(path, source, bounds, forms):
         for table in (
             'users', 'afterparty', 'reviews', 'sert', 'abik', 'initiative', 'birthday',
             'penalty', 'kpi_metric_settings', 'kpi_club_weights', 'kpi_monthly_streams',
-            'kpi_penalties', 'kpi_custom_goals', 'hashtag_events', 'kpi_month_status',
+            'kpi_penalties', 'kpi_custom_goals', 'hashtag_events',
         ):
             work.execute(f'CREATE TABLE {table} AS SELECT * FROM archive.{table}')
         work.execute('CREATE TABLE anketi (ID INTEGER PRIMARY KEY, dt_ank TEXT, club_ank TEXT)')
@@ -219,23 +219,14 @@ def prepare_database(path, source, bounds, forms):
         work.commit()
 
 
-def monthly_results(db, path, cutoff):
-    saved = dict(db.execute(
-        """SELECT period_month,snapshot_json FROM kpi_month_status
-           WHERE is_closed=1 AND snapshot_json IS NOT NULL AND period_month BETWEEN ? AND ?""",
-        (START.isoformat(), cutoff.isoformat()),
-    ))
+def monthly_results(path, cutoff):
     month = START
     while month <= cutoff:
         next_month = records._next_month(month)
         last_day = next_month - timedelta(days=1)
-        snapshot = saved.get(month.isoformat())
-        if snapshot and last_day <= cutoff:
-            rows = json.loads(snapshot)['employees']
-        else:
-            rows = calculate_monthly_kpi(
-                month, db_path=path, ensure_schema=False, period_end=min(cutoff, last_day),
-            )
+        rows = calculate_monthly_kpi(
+            month, db_path=path, ensure_schema=False, period_end=min(cutoff, last_day),
+        )
         yield month.isoformat(), rows
         month = next_month
 
@@ -433,7 +424,7 @@ def extra_metrics(db, bounds, identities, people, work, path):
             profile(login)[key] = int(row[key])
 
     streaks = Counter()
-    for _, rows in monthly_results(work, path, date.fromisoformat(bounds[1])):
+    for _, rows in monthly_results(path, date.fromisoformat(bounds[1])):
         eligible = [r for r in rows if (r.get('shifts') or 0) >= 5]
         current = Counter()
         for row in eligible:

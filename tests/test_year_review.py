@@ -1,4 +1,3 @@
-import sqlite3
 import tempfile
 import unittest
 from datetime import date
@@ -9,23 +8,14 @@ import year_review
 
 
 class YearReviewTest(unittest.TestCase):
-    def test_includes_open_months_without_closing_them(self):
-        db = sqlite3.connect(':memory:')
-        self.addCleanup(db.close)
-        db.execute('CREATE TABLE kpi_month_status(period_month, is_closed, snapshot_json)')
-        db.executemany('INSERT INTO kpi_month_status VALUES (?, ?, ?)', [
-            ('2026-01-01', 1, '{"employees":[{"login":"saved"}]}'),
-            ('2026-02-01', 0, '{"employees":[{"login":"obsolete"}]}'),
-        ])
+    def test_calculates_every_month_through_cutoff(self):
         cutoff = date(2026, 12, 24)
-        db.execute('PRAGMA query_only=ON')
         with patch.object(year_review, 'calculate_monthly_kpi', return_value=[]) as calculate:
-            results = list(year_review.monthly_results(db, 'copy.sqlite', cutoff))
+            results = list(year_review.monthly_results('copy.sqlite', cutoff))
         self.assertEqual(len(results), 12)
-        self.assertEqual(results[0][1], [{'login': 'saved'}])
-        self.assertEqual(results[1][1], [])
-        self.assertEqual(calculate.call_count, 11)
-        self.assertEqual(calculate.call_args_list[0].kwargs['period_end'], date(2026, 2, 28))
+        self.assertEqual(results[0], ('2026-01-01', []))
+        self.assertEqual(calculate.call_count, 12)
+        self.assertEqual(calculate.call_args_list[1].kwargs['period_end'], date(2026, 2, 28))
         self.assertEqual(calculate.call_args.kwargs['period_end'], cutoff)
 
     def test_refresh_failure_preserves_previous_snapshot(self):
