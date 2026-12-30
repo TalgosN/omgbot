@@ -272,6 +272,21 @@ function renderSummary() {
     : 0;
   const penalties = state.penalties.filter((item) => item.status === 'active').length;
   const me = state.me.can_edit_settings ? null : state.myKpi;
+  if (state.me.can_manage) {
+    $('#summary').innerHTML = `
+      <section class="team-pulse">
+        <div class="team-score"><span>Средний KPI<strong>${percent(average)}</strong></span>
+          ${me ? `<button id="findMe">Моё место · ${me.rank ?? '—'} ↓</button>` : '<span>Команда</span>'}
+        </div>
+        <div class="team-shortcuts">
+          <button data-team-filter="all">В рейтинге<b>${participants.length}</b></button>
+          <button data-team-filter="red">Красная зона<b>${participants.filter(item => item.zone === '🔴').length}</b></button>
+          <button data-team-filter="attention">Внимание<b>${state.employees.filter(item => item.needs_attention).length}</b></button>
+          ${penalties ? `<button data-team-filter="penalty">Штрафы<b>${penalties}</b></button>` : ''}
+        </div>
+      </section>`;
+    return;
+  }
   $('#summary').innerHTML = `
     ${me ? `<button id="myPosition" class="pulse-position"><span>Твоё место<strong>${me.rank == null ? '—' : String(me.rank).padStart(2,'0')} <small>/ ${participants.length}</small></strong></span><span>Мой KPI<strong>${percent(me.total_pct)}</strong></span>
       <small class="mobile-only">Средний KPI · ${percent(average)} <b>Найти себя ↓</b></small></button>` :
@@ -311,14 +326,36 @@ function renderFreshness() {
   $('#freshness').innerHTML = `
     <div>
       <span class="freshness-dot"></span>
-      <div>
-        <strong>Рассчитано ${calculated}</strong>
-        <small>KPI-запись: ${recordDate(freshness.latest_metric_date)}
+      <details>
+        <summary><strong>${freshness.calculated_at ? 'Обновлено · ' + calculated : 'Данные'}</strong></summary>
+        <small>Запись: ${recordDate(freshness.latest_metric_date)}
           · смена: ${recordDate(freshness.latest_shift_date)}</small>
-      </div>
+      </details>
     </div>
-    <button id="refreshKpi" type="button">Обновить</button>
+    <button id="refreshKpi" type="button" aria-label="Обновить KPI">↻</button>
   `;
+}
+
+function personalExtras(bonuses, explanation) {
+  const employee = state.myKpi;
+  const penalties = activePenalties(employee.login);
+  const icon = path => `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${path}"/></svg>`;
+  const rows = bonuses.map(item => `
+    <button data-metric="${escapeHtml(item.key)}">
+      ${icon(item.key === 'initiatives' ? 'M14 2 4 14h7l-1 8 10-12h-7Z' : 'M10 4 6 20M18 4l-4 16M4 9h17M3 15h17')}
+      <span>${escapeHtml(item.label)}</span>
+      <small>${number(item.fact, 2)} ${escapeHtml(item.unit_label || '')}</small>
+      <b class="${item.contribution_pct > 0 ? 'gain' : ''}">${signedPercent(item.contribution_pct)}</b>
+    </button>`).join('');
+  const stream = explanation.stream_bonus_pct ? `
+    <div>${icon('M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M12 11v2')}
+      <span>Трансляция</span><b class="gain">${signedPercent(explanation.stream_bonus_pct)}</b></div>` : '';
+  const penalty = explanation.penalty_impact_pct ? `
+    <details><summary>${icon('M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M8 12h8')}
+      <span>Штрафы ⌄</span><small>${penalties.length || ''}</small><b>−${percent(explanation.penalty_impact_pct)}</b></summary>
+      ${penalties.map(item => `<p>${escapeHtml(item.reason)}${item.created_by_login ? ` <small>· ${escapeHtml(item.created_by_login)}</small>` : ''}</p>`).join('')}
+    </details>` : '';
+  return rows || stream || penalty ? `<h2>Дополнительно</h2><div class="pulse-extra">${rows}${stream}${penalty}</div>` : '';
 }
 
 function pulseGoals(metrics, explanation) {
@@ -328,7 +365,7 @@ function pulseGoals(metrics, explanation) {
   const target = (item) => number(item.target, 2);
   const status = (item) => !item.target ? 'Нет нормы'
     : item.needed > 0 ? 'Ещё ' + number(item.needed, 2)
-    : item.ratio > 1 ? percent(item.ratio) : 'Выполнено';
+    : percent(item.ratio);
   const rings = metrics.filter(item => primary.includes(item.key)).map(item => `
     <button data-metric="${escapeHtml(item.key)}" class="pulse-ring ${item.ratio >= 1 ? 'done' : ''}">
       <span style="--progress:${progress(item)}%"><b>${amount(item)}<small>/ ${target(item)}</small></b></span>
@@ -344,17 +381,10 @@ function pulseGoals(metrics, explanation) {
         ${escapeHtml(item.label)}
         <strong>${amount(item)} <small>/ ${target(item)} ${escapeHtml(item.unit_label)}</small></strong>
         <span class="pulse-track"><i style="width:${progress(item)}%"></i></span>
-        <small>${status(item)} · ${signedPercent(item.contribution_pct)} KPI</small>
+        <small>План <b>${item.target ? percent(item.ratio) : '—'}</b></small>
+        <small>Вклад <b class="gain">${signedPercent(item.contribution_pct)}</b></small>
       </button>`).join('')}</div>
-    <h2>Бонусы</h2>
-    <div class="pulse-lines">
-      ${bonuses.map(item => `<button data-metric="${escapeHtml(item.key)}">
-        <span>${escapeHtml(item.label)} · ${amount(item)} ${escapeHtml(item.unit_label)}</span>
-        <b>${signedPercent(item.contribution_pct)} ›</b>
-      </button>`).join('')}
-      <div>Трансляция <b>${explanation.stream_bonus_pct ? signedPercent(explanation.stream_bonus_pct) : 'Не отмечена'}</b></div>
-      ${explanation.penalty_impact_pct ? `<button class="open-my-detail negative">Штрафы <b>−${percent(explanation.penalty_impact_pct)} ›</b></button>` : ''}
-    </div>
+    ${personalExtras(bonuses, explanation)}
   </section>`;
 }
 
@@ -438,12 +468,12 @@ function renderPulseCharts() {
       ${pulseMode==='kpi' ? '<p class="pulse-legend">Мой KPI <span>Среднее по команде</span></p>' : ''}
     </div>
     <div class="pulse-panel">
-      <h2>Срез за месяц</h2>
+      <h2>За месяц</h2>
       <div class="pulse-lines">
         <div class="${pulseMode === 'kpi' ? 'desktop-only' : ''}">Мой KPI <b>${percent(me.total_pct)}</b></div>
         <div>Взвешенный KPI <b>${percent(me.weighted_pct)}</b></div>
         ${current ? `<div class="${pulseMode === 'kpi' ? 'desktop-only' : ''}">Средний KPI <b>${percent(current.team)}</b></div>
-        <div>Разница со средним <b>${signedPercent(me.total_pct-current.team).replace('%',' п.п.')}</b></div>` : ''}
+        <div>К среднему <b>${signedPercent(me.total_pct-current.team).replace('%',' п.п.')}</b></div>` : ''}
       </div>
       <button class="secondary-button" id="advancedAnalytics" aria-expanded="${expandedAnalytics}">Расширенная аналитика ${expandedAnalytics?'⌃':'⌄'}</button>
     </div>`;
@@ -473,11 +503,11 @@ async function loadPulseSeries() {
 
 function explanationMetric(item, compact = false) {
   const target = item.calculation_type ? escapeHtml(item.calculation_type_label) : item.target == null
-    ? `Каждая инициатива добавляет ${percent(item.bonus_per_item)} к итоговому KPI`
-    : `Норма на ${number(state.myKpi?.shifts || 0)} смен: ${number(item.target)}`;
+    ? `${percent(item.bonus_per_item)} за инициативу`
+    : `Норма · ${number(item.target)}`;
   const needed = item.target != null && item.needed > 0
     ? `<small class="metric-gap">До нормы: ${number(item.needed)}</small>`
-    : '<small class="metric-done">Норма выполнена</small>';
+    : '';
   return `
     <button class="explanation-metric${compact ? ' compact' : ''}" type="button"
       data-metric="${escapeHtml(item.key)}">
@@ -518,15 +548,11 @@ function renderMyKpi() {
       <div class="owner-movement ${tone}">
         <span>${label}</span>
         <strong>${employee ? escapeHtml(employee.nickname) : 'Нет данных'}</strong>
-        <small>${employee ? signedPercent(employee.kpi_change_7d) : 'за последние 7 дней'}</small>
+        ${employee ? `<small>${signedPercent(employee.kpi_change_7d)}</small>` : ''}
       </div>
     `;
     container.innerHTML = `
       <article class="owner-dashboard">
-        <div class="owner-dashboard-head">
-          <p class="eyebrow">Сводка владельца · ${dayLabel(state.day)}</p>
-          <h2>Команда сегодня</h2>
-        </div>
         <div class="owner-summary-grid">
           <div><span>В рейтинге</span><strong>${participants.length}</strong></div>
           <div><span>Средний KPI</span><strong>${percent(average)}</strong></div>
@@ -534,10 +560,10 @@ function renderMyKpi() {
           ${activePenaltiesCount ? `<div><span>Штрафы</span><strong>${activePenaltiesCount}</strong></div>` : ''}
           <div><span>Без смен</span><strong>${noShifts}</strong></div>
         </div>
-        <div class="owner-movements">
-          ${movementCard('Лучший рост', growth, 'positive')}
-          ${movementCard('Снижение', decline, 'negative')}
-        </div>
+        ${growth || decline ? `<div class="owner-movements">
+          ${growth ? movementCard('Рост · 7 дней', growth, 'positive') : ''}
+          ${decline ? movementCard('Спад · 7 дней', decline, 'negative') : ''}
+        </div>` : ''}
         <button class="secondary-button open-owner-settings owner-settings-button" type="button">
           <span>Настройки KPI</span><span>→</span>
         </button>
@@ -555,20 +581,14 @@ function renderMyKpi() {
     return;
   }
   const explanation = employee.explanation || {};
-  const pace = explanation.pace || {};
   const metrics = explanation.metrics || [];
-  const paceText = pace.available
-    ? percent(pace.projected_pct)
-    : 'Нет смен';
-  const greenText = pace.gap_to_green_pct > 0
-    ? `До среднего команды: ${percent(pace.gap_to_green_pct)}`
-    : 'Не ниже среднего команды';
+  const cancelled = state.penalties.filter(item => item.employee_login.toLowerCase() === employee.login.toLowerCase() && item.status === 'cancelled');
   container.innerHTML = `
     <article class="my-hero pulse-panel">
       <div class="pulse-score">
-        <div><small class="desktop-only">${dayLabel(state.day)} · Мой KPI</small>
+        <div><small class="desktop-only">Мой KPI</small>
           <strong>${percent(employee.total_pct)}</strong></div>
-        <div><b class="desktop-only">${employee.rank ? employee.rank+' место' : 'Без места'}</b>
+        <div>
           ${employee.kpi_change == null ? '' : `<small class="${employee.kpi_change < 0?'negative':'positive'}">${signedPercent(employee.kpi_change).replace('%',' п.п.')} за день</small>`}
         </div>
       </div>
@@ -577,33 +597,28 @@ function renderMyKpi() {
         <button id="pulseRating">Рейтинг <b>${employee.rank ?? '—'} из ${state.employees.filter(e=>e.shifts>0).length} ›</b></button>
         <button data-metric="shifts">Смены <b>${number(employee.shifts)} ›</b></button>
       </div>
-      <div class="pace-card">
-        <div><span>Прогноз по отработанным сменам</span><strong>${paceText}</strong></div>
-        <small>${greenText}</small>
-      </div>
-      <button class="secondary-button open-my-detail" type="button">Полная карточка · ${employee.zone} ›</button>
     </article>
     ${pulseGoals(metrics, explanation)}
     <details id="kpiExplanation" class="explanation-card"${storedKpiExplanationOpen() ? ' open' : ''}>
       <summary class="explanation-heading">
-        <div>
-          <p class="eyebrow">Расшифровка</p>
-          <h2>Из чего сложился KPI</h2>
-        </div>
-        <span class="explanation-summary-value"><strong>${percent(explanation.total_pct)}</strong><b aria-hidden="true">⌄</b></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v1"/></svg>
+        Как рассчитан KPI
+        <span class="explanation-summary-value"><b aria-hidden="true">⌄</b></span>
       </summary>
       <div class="explanation-body">
-        <p class="formula-note">
-          Основные показатели делятся на норму для фактических смен.
-          Нажмите показатель, чтобы увидеть исходные записи.
-        </p>
         <div class="explanation-list">
           ${metrics.map((item) => explanationMetric(item)).join('')}
         </div>
         <div class="formula-total">
-          <span>Вклад показателей</span>
-          <strong>${percent(explanation.metric_contribution_pct)}</strong>
+          <span>Вклад показателей</span><strong>${percent(explanation.metric_contribution_pct)}</strong>
         </div>
+        ${explanation.stream_bonus_pct ? `<div class="formula-total">Трансляция <strong>${signedPercent(explanation.stream_bonus_pct)}</strong></div>` : ''}
+        ${explanation.penalty_impact_pct ? `<div class="formula-total">Штрафы <strong>−${percent(explanation.penalty_impact_pct)}</strong></div>` : ''}
+        <div class="formula-total">Итого <strong>${employee.zone} ${percent(employee.total_pct)}</strong></div>
+        <div class="formula-total">Взвешенные смены / KPI <strong>${number(employee.weighted_shifts)} / ${percent(employee.weighted_pct)}</strong></div>
+        ${hashtagChips(employee, true)}
+        ${cancelled.map(item => `<p class="pulse-note">Штраф отменён · ${escapeHtml(item.reason)}</p>`).join('')}
+        ${state.me.can_manage ? '<button class="secondary-button manage-self">Управление KPI →</button>' : ''}
       </div>
     </details>
   `;
@@ -655,6 +670,11 @@ function renderManagerFilters() {
     state.filters.penalty,
   ].filter(Boolean).length;
   $('#managerFiltersCount').textContent = activeFilterCount || '';
+  document.querySelectorAll('button[data-team-filter]').forEach(button => {
+    const key = button.dataset.teamFilter;
+    const active = key === 'all' ? !activeFilterCount : key === 'red' ? state.filters.zone === '🔴' : !!state.filters[key];
+    button.setAttribute('aria-pressed', String(active));
+  });
   $('#ratingTitle').textContent = state.filters.attention
     ? 'Требует внимания'
     : 'Рейтинг команды';
@@ -763,7 +783,7 @@ function hashtagChips(employee, clickable = false) {
 }
 
 function metric(label, key, fact, ratio, explanation = null) {
-  let details = 'Показать записи';
+  let details = '';
   if (explanation?.calculation_type) {
     const rule = explanation.calculation_type === 'per_unit'
       ? `${percent(explanation.bonus_per_item)} за единицу`
@@ -777,7 +797,7 @@ function metric(label, key, fact, ratio, explanation = null) {
   }
   return `
     <button class="metric-row" type="button" data-metric="${escapeHtml(key)}">
-      <span>${escapeHtml(label)}<small>${details}</small></span>
+      <span>${escapeHtml(label)}${details ? `<small>${details}</small>` : ''}</span>
       <strong>${number(fact)} · ${percent(ratio)}</strong>
       <b aria-hidden="true">›</b>
     </button>
@@ -799,7 +819,7 @@ function renderDialog(employee) {
       <button class="detail-card clickable" type="button" data-metric="shifts">
         <span>Смены</span>
         <strong>${number(employee.shifts)} <em>(${number(employee.weighted_shifts)})</em></strong>
-        <small>Открыть записи</small>
+        <small aria-hidden="true">→</small>
       </button>
       <div class="detail-card">
         <span>Рейтинг</span>
@@ -830,6 +850,7 @@ function renderDialog(employee) {
       <h3 class="section-title">Другие активности</h3>
       ${hashtagChips(employee, true)}
     ` : ''}
+    ${state.me.can_manage ? '<section class="manager-panel"><h3>Управление KPI</h3>' : ''}
     ${penalties.length ? `<h3 class="section-title">Штрафы</h3>
     <div class="penalty-list">
       ${penalties.map((item) => `
@@ -849,8 +870,8 @@ function renderDialog(employee) {
           <input id="streamToggle" type="checkbox" ${employee.stream ? 'checked' : ''}>
         </label>
         <button id="addPenalty" class="danger-button">Добавить штраф</button>
-        <button class="secondary-button close-dialog">Закрыть</button>
       </div>
+      </section>
     ` : ''}
   `;
   presentEmployeeDialog();
@@ -1470,6 +1491,20 @@ $('#datePicker').addEventListener('change', (event) => {
 });
 $('#searchInput').addEventListener('input', renderEmployees);
 
+$('#summary').addEventListener('click', event => {
+  const button = event.target.closest('[data-team-filter]');
+  if (!button || !state.me.can_manage) return;
+  const key = button.dataset.teamFilter;
+  const enable = button.getAttribute('aria-pressed') !== 'true';
+  state.filters = {
+    club: '', zone: enable && key === 'red' ? '🔴' : '',
+    attention: enable && key === 'attention', penalty: enable && key === 'penalty',
+  };
+  $('#searchInput').value = '';
+  renderManagerFilters();
+  renderEmployees();
+});
+
 $('#managerFilters').addEventListener('change', (event) => {
   const mapping = {
     clubFilter: 'club',
@@ -1645,7 +1680,12 @@ $('#myKpi').addEventListener('click', async (event) => {
     await showMetricEntries(metricButton.dataset.metric);
     return;
   }
-  if (event.target.closest('.open-my-detail')) renderDialog(state.myKpi);
+  const hashtag = event.target.closest('[data-hashtag]');
+  if (hashtag) {
+    state.selected = state.myKpi;
+    await showMetricEntries('hashtag:' + hashtag.dataset.hashtag);
+  }
+  if (event.target.closest('.manage-self')) renderDialog(state.myKpi);
 });
 
 $('#freshness').addEventListener('click', (event) => {

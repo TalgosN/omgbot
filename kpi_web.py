@@ -3756,20 +3756,12 @@ def _employee_explanation(row):
     penalty_impact = float(row.get('penalty_impact', 0) or 0)
     stream_bonus = float(row.get('stream_bonus', 0) or 0)
     total_pct = float(row.get('total_pct', 0) or 0)
-    average_pct = float(row.get('average_pct', 0) or 0)
     return {
         'metrics': metrics,
         'metric_contribution_pct': metric_contribution,
         'penalty_impact_pct': penalty_impact,
         'stream_bonus_pct': stream_bonus,
         'total_pct': total_pct,
-        'pace': {
-            'available': shifts > 0,
-            'shifts': shifts,
-            'projected_pct': total_pct if shifts > 0 else 0,
-            'green_threshold_pct': average_pct,
-            'gap_to_green_pct': max(average_pct - total_pct, 0),
-        },
     }
 
 

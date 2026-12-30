@@ -1,0 +1,185 @@
+@import url("shift_config.css?v=20260902-3") layer(base);
+@import url("shift.css?v=20260904-2") layer(base);
+@font-face{font-family:Furore;src:url(fonts/furore.woff2)}
+@font-face{font-family:Montserrat;src:url(fonts/montserrat-latin.woff2);font-weight:100 900}
+@font-face{font-family:Montserrat;src:url(fonts/montserrat-cyrillic.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+
+.shift-desktop{--line:#ffffff1b;--muted:#c0b5d7;--accent:#c4a4ff;--mint:#79efc7;--card:#211a30;font:600 14px/1.4 Montserrat,sans-serif}
+.shift-shell [hidden]{display:none!important}
+.shift-shell{width:min(100%,820px);padding-bottom:calc(106px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
+:where(.shift-shell) a{color:inherit;text-decoration:none}
+.shift-header,.panel-title,.today-tasks-head,.today-bookings-head{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.shift-header{text-align:right;margin-bottom:22px}
+.shift-logo,.panel-title h1,.today-shift-head h3,.today-shift-head p,.owner-operation-tile strong{font:400 23px/1.1 Furore,Montserrat,sans-serif;letter-spacing:0;text-shadow:none}
+.shift-logo{white-space:nowrap}
+.shift-logo b{font-weight:400;color:var(--accent)}
+#shiftRole,#panelDate{display:block;font-size:12px;color:var(--muted)}
+.panel-title{margin-bottom:14px}
+.panel-title h1{font-size:clamp(23px,7vw,33px)}
+.shift-nav{display:flex;position:fixed;z-index:5;bottom:0;inset-inline:0;margin:auto;max-width:820px;padding:7px 6px calc(7px + env(safe-area-inset-bottom));background:#191326fa;border-top:1px solid var(--line)}
+.shift-nav :is(button,a){flex:1;display:grid;justify-items:center;gap:4px;padding:8px 0;font-size:clamp(10px,3vw,12px);color:var(--muted);border:0;border-radius:14px;background:none}
+.shift-nav svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linejoin:round;stroke-linecap:round}
+.shift-nav [aria-pressed=true]{color:white;background:#7141ca}
+.shift-today>.shift-section-heading,.owner-operations-heading,.shift-section-heading .eyebrow,.owner-operation-tile:after,.owner-operation-tile span,.shift-action p,.shift-action small,.compact-heading{display:none}
+.shift-today,.owner-operations,.today-tasks,.today-shift-card,.shift-dashboard,.shift-action,.today-task,.owner-club-row,.today-booking,.upcoming-shift,.nearest-shift{margin:0;padding:0;border:0;box-shadow:none;background:none;border-radius:0}
+.shift-hero,.owner-operation-grid{
+  padding:18px;border-radius:21px;border:1px solid #bc9df780;
+  background:url("shift-orbit.svg?v=2") right -30px top -16px / min(58%,290px) auto no-repeat,linear-gradient(120deg,#5329a4,#7442d0 75%,#9466ed);
+}
+.today-shift-head>div{display:flex;flex-direction:column-reverse;gap:14px}
+.today-shift-head h3{font-size:18px}
+.today-shift-head p{color:white;font-size:clamp(26px,8vw,38px);margin:0}
+.today-shift-head{position:relative;display:block}
+.today-shift-head h3{padding-right:86px}
+.club-state{position:absolute;right:0;top:0;background:#19132c;font-size:11px}
+.club-state.open,.club-state.closed{background:#19132c}
+.today-colleagues{display:block;margin:7px 0 0;padding:0;color:#f1eaff;border:0;background:none}
+.today-colleagues :is(small,strong){display:inline;color:inherit;font-size:13px;font-weight:600}
+.today-colleagues small:after{content:" · "}
+.today-report-grid,.shift-report-test-actions{display:flex;gap:8px;margin-top:18px}
+.today-report{display:flex;align-items:center;flex:1;min-width:0;border:0;border-radius:14px}
+.today-report{
+ position:relative;isolation:isolate;overflow:hidden;justify-content:flex-start;
+ min-height:76px;padding:12px 10px 18px 13px;font-size:15px;color:#411c39;
+ background:radial-gradient(ellipse at 88% 85%,#fff4b3,transparent 49%),linear-gradient(115deg,#ffdeb0,#ffb175 58%,#ff8f82);
+ box-shadow:inset 0 0 0 1px #fff5;
+}
+.today-report.close{
+ color:#fff;background:radial-gradient(circle at 77% 17%,#fff 1px,transparent 1.5px),
+ radial-gradient(circle at 95% 36%,#cbdcff 1px,transparent 1.5px),
+ radial-gradient(circle at 66% 74%,#cbdcff 1px,transparent 1.5px),
+ radial-gradient(ellipse at 98% 95%,#6377ed,transparent 65%),linear-gradient(125deg,#191946,#332c80);
+}
+.today-report:after,.today-report:before{content:"";position:absolute;z-index:-1;width:125%;height:45%;bottom:-34%;left:-15%;border-radius:50%;background:#e8656773;transform:rotate(5deg)}
+.today-report:before{left:5%;bottom:-29%;background:#ff9264;transform:rotate(-8deg)}
+.today-report.close:before{background:#7162dc}
+.today-report.close:after{background:#40359e}
+.today-report svg{position:absolute;right:7%;top:32%;width:24px;height:24px;color:#75334c}
+.today-report.close svg{color:#ffdf9f;fill:#ffdf9f;stroke-width:1}
+.today-report small{font-size:12px;margin-top:3px;color:inherit;font-weight:650}
+
+.today-report strong{font-size:inherit;margin:0}
+.today-report span{padding-right:23px}
+.today-report small{opacity:1}
+.today-report svg{flex:none}
+.shift-report-test-actions .today-report{height:auto;justify-content:flex-start}
+.shift-report-test-actions .today-report span{padding:0}
+.shift-report-test>p{font-size:13px}
+.shift-report-test{background:var(--card);border-color:var(--line);padding:12px}
+.shift-report-test-head>span{display:none}
+.owner-operation-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.owner-operation-tile{min-height:0;background:#231541;text-align:center;padding:12px 2px;border:0;border-radius:14px;box-shadow:none}
+.owner-operation-tile small{color:inherit;text-transform:none;letter-spacing:0;font-size:12px}
+.owner-operation-tile.opened{grid-column:1/-1;text-align:left;background:none;padding:0 0 8px}
+.owner-operation-tile.opened small{font:18px Furore,Montserrat}
+.owner-operation-tile.opened strong{font-size:34px}
+#waitingClubs:not(:empty){display:block;font-size:13px;font-weight:600;color:#f1eaff}
+.panel-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:18px;letter-spacing:-.04em;margin:23px 0 10px}
+.panel-heading :is(button,a,small),#followingShifts summary{border:0;padding:0;background:none;color:var(--accent);font-size:13px;font-weight:700;letter-spacing:0}
+.panel-list{padding:0 14px;border-radius:21px;background:var(--card);border:1px solid var(--line)}
+.panel-row{display:flex;align-items:center;text-align:left;gap:9px;width:100%;min-height:60px;padding:12px 0;border:0;background:none;font-size:14px;font-weight:600}
+.panel-row+.panel-row,.panel-list details+details{border-top:1px solid var(--line)}
+.panel-row span{flex:1;min-width:0}
+.panel-row :is(small,b){font-size:12px;color:var(--muted)}
+.panel-row small{display:block;font-weight:550;margin-top:3px}
+.panel-row b{color:var(--accent);max-width:47%;text-align:right}
+.panel-row .ui-icon{flex:none;width:19px;color:var(--accent)}
+.panel-row .check{color:var(--mint)}
+.panel-row .alert{color:#ffbf86}
+.panel-row .next{width:16px;color:var(--muted)}
+.panel-row::-webkit-details-marker{display:none}
+.panel-list details[open] .next{transform:rotate(90deg)}
+.panel-list summary,#followingShifts summary{cursor:pointer}
+#followingShifts summary{padding:13px 0}
+#teamTasks .owner-task-group-head{display:none}
+#teamTasks .owner-task-group{padding:0;background:none;border:none}
+#ownerOperations:has(#ownerOperationDetail[data-kind="tasks"]:not([hidden])) #teamTasks{display:none}
+.owner-operation-tile.active:not(.opened){background:#39216c;outline:1px solid var(--accent)}
+
+.today-tasks-head,.today-bookings-head,.shift-section-heading h2,#shiftFeed h2,.owner-detail-head strong{font-size:18px;letter-spacing:-.04em;color:var(--ink);font-weight:750}
+.today-tasks-head,.today-bookings-head,.shift-section-heading,.owner-operation-detail,#shiftFeed h2{margin:23px 0 10px}
+.today-tasks-head a,.today-bookings-head button,.owner-detail-head span,.owner-detail-head a{color:var(--accent);font-size:13px;border:0;background:none;padding:0}
+.today-tasks{display:block}
+.today-task-list,.today-bookings,.shift-actions,.shift-dashboard-grid,.owner-operation-detail{display:grid;grid-template-columns:1fr;gap:0;background:var(--card);border:1px solid var(--line);border-radius:21px;padding:0 14px}
+.today-task,.today-booking,.owner-club-row,.shift-action,.upcoming-shift,.nearest-shift{min-height:60px;padding:12px 0;align-items:center}
+.today-task,.shift-action,.owner-club-row{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:9px}
+.today-task+.today-task,.shift-action+.shift-action,.today-booking+.today-booking,.owner-club-row+.owner-club-row,.upcoming-shift,.owner-detail-head+.owner-club-row{border-top:1px solid var(--line)}
+.today-task span strong,.owner-club-row strong,.shift-action strong,.owner-task-row strong,.upcoming-shift strong,.today-booking strong{font-size:14px;font-weight:650}
+.today-task span small,.owner-club-row small,.owner-club-row>b,.owner-task-row small,.upcoming-shift span,.upcoming-shift small,.nearest-shift-meta :is(span,strong),.today-booking :is(span,b),.shift-action-status,.today-booking-empty{font-size:12px}
+.today-task i,.shift-action-icon,.owner-club-row i{width:20px;height:20px;background:none;border:0;color:var(--accent);font-size:17px}
+.today-task.completed i,.owner-club-row.done i{color:var(--mint)}
+.today-task.overdue i,.owner-club-row.late i{color:#ffab9d}
+.today-task :is(i,b){font-style:normal}
+.shift-action-icon{box-shadow:none}
+.shift-action-status{max-width:110px;white-space:normal;text-align:right}
+.shift-action::before,.shift-action::after{display:none}
+.nearest-shift h2{font-size:17px;white-space:normal}
+.nearest-shift-meta{flex-wrap:wrap;gap:3px 8px;white-space:normal}
+.shift-dashboard-grid,.shift-today-list{grid-template-columns:minmax(0,1fr)}
+.today-tasks-head span,.today-bookings-head span{font-size:inherit;color:var(--ink)}
+.owner-club-row>b{grid-column:3;text-align:right;max-width:110px}
+.today-booking{grid-template-columns:auto minmax(0,1fr) auto}
+.today-booking span{white-space:normal}
+.shift-today-list{margin-top:0;gap:24px}
+.shift-dashboard{display:block;margin-top:23px}
+.shift-dashboard-detail,.upcoming-shift-list{gap:0}
+.shift-main-column{min-width:0}
+.shift-tools-heading{margin-top:18px}
+.shift-schedule,.shift-history{background:var(--card);margin:0}
+.schedule-tabs button.active{background:#7141ca;color:white}
+.schedule-content{grid-template-columns:repeat(auto-fit,minmax(min(100%,285px),1fr))}
+.owner-detail-head{padding:14px 0;margin:0}
+.owner-operation-detail{margin-bottom:0}
+.owner-task-group{margin:8px 0}
+.owner-detail-empty{padding:14px}
+#shiftTeam:not(:has(#ownerOperations:not([hidden]))),#shiftPersonal:not(:has(>section:not([hidden]))){display:none}
+#shiftPersonal:has(>section:not([hidden]))+#shiftTeam{margin-top:24px}
+#shiftFeed{max-width:800px}
+.feed-row{display:flex;align-items:center;min-height:69px;gap:14px}
+.feed-row time{width:50px;font-variant-numeric:tabular-nums;color:var(--muted)}
+.feed-row i{position:relative;width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.feed-row:has(+.feed-row) i:after{content:"";position:absolute;top:14px;left:4px;width:1px;height:50px;background:#514065}
+.feed-row span{flex:1}
+.feed-row small{display:block;margin-top:3px;color:var(--muted);font-size:12px}
+.feed-row b{color:var(--accent);font-size:20px}
+@media(max-width:370px){
+  .panel-list{padding-inline:10px}
+  .panel-row{font-size:13px;gap:7px}
+  .shift-shell{padding-inline:11px}
+  .shift-hero,.owner-operation-grid{padding:14px 11px}
+  .today-report{font-size:13px;padding-left:9px;min-height:70px}
+  .today-report svg{width:19px;height:19px;right:5%;top:23%}
+  .today-report small,.owner-operation-tile small{font-size:11px}
+  .owner-operation-tile strong{font-size:19px}
+  .today-task span strong,.shift-action strong{font-size:13px}
+  .schedule-tabs button{font-size:10px;padding-inline:2px}
+}
+@media(min-width:1024px){
+  .panel-row{min-height:72px;font-size:16px}
+  .panel-row :is(small,b){font-size:14px}
+  #shiftPersonal:not(:has(>section:not([hidden])))+#shiftTeam .owner-operation-detail{grid-column:1;grid-row:2}
+  #shiftPersonal:not(:has(>section:not([hidden])))+#shiftTeam #teamTasks{grid-column:2;grid-row:1/3}
+  #shiftPersonal:not(:has(>section:not([hidden])))+#shiftTeam .panel-heading,#shiftOverview:not(:has(#ownerOperations:not([hidden]))) #employeeShiftDashboard .panel-heading{margin-top:0}
+  .shift-shell{display:grid;grid-template-columns:1fr auto;align-items:center;gap:22px}
+  .shift-shell>*{grid-column:1/-1;min-width:0}
+  .shift-header{display:none}
+  .panel-title{grid-column:1;margin:0;justify-content:flex-start;gap:22px}
+  .shift-nav{position:static;grid-column:2;gap:6px;padding:5px;border:1px solid var(--line);border-radius:18px}
+  .shift-nav :is(button,a){display:flex;align-items:center;padding:10px;gap:6px;font-size:13px;white-space:nowrap}
+  .shift-nav svg{width:18px;height:18px}
+  #shiftOverview,.shift-main-workspace{display:grid;grid-template-columns:1.2fr 1fr;gap:24px;align-items:start}
+  #shiftOverview>div{min-width:0}
+  #shiftPersonal:has(>section:not([hidden]))+#shiftTeam,.shift-tools-heading,.shift-dashboard{margin-top:0}
+  #shiftPersonal:has(.shift-today:not([hidden])) .shift-dashboard{margin-top:24px}
+  #shiftOverview:not(:has(#ownerOperations:not([hidden]))) #shiftPersonal{display:grid;grid-template-columns:1.2fr 1fr;grid-column:1/-1;gap:24px;align-items:start}
+  #shiftOverview:not(:has(#ownerOperations:not([hidden]))) .shift-dashboard{margin:0}
+  #shiftToday{grid-row:span 2}
+  .shift-main-workspace:has(#shiftSchedule:not([hidden])){grid-template-columns:1fr}
+  .shift-hero,.owner-operation-grid{padding:24px}
+  .today-task,.shift-action,.owner-club-row{min-height:72px}
+  .today-task span strong,.shift-action strong,.owner-club-row strong{font-size:16px}
+  .shift-shell:has(#shiftPersonal:not(:has(>section:not([hidden])))) #shiftTeam{grid-column:1/-1}
+  #ownerOperations{display:grid;gap:22px;align-items:start}
+  #shiftPersonal:not(:has(>section:not([hidden])))+#shiftTeam #ownerOperations{grid-template-columns:1.2fr 1fr}
+  .owner-operation-detail{margin:0}
+}

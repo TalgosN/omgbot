@@ -1,0 +1,84 @@
+@font-face{font-family:Furore;src:url(fonts/furore.woff2)}
+@font-face{font-family:Montserrat;src:url(fonts/montserrat-latin.woff2);font-weight:100 900}
+@font-face{font-family:Montserrat;src:url(fonts/montserrat-cyrillic.woff2);font-weight:100 900;unicode-range:U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116}
+body.signal.taskboard-desktop{
+  --route:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22390%22%20height%3D%22160%22%20fill%3D%22none%22%20stroke%3D%22%23fedaff%22%3E%3Cpath%20d%3D%22M-12%20109H86L132%2063H246L303%206H420%22%20stroke-dasharray%3D%223%205%22%20opacity%3D%22.5%22%2F%3E%3Cpath%20d%3D%22M47%2050h8m-4-4v8M265%2092h8m-4-4v8%22%2F%3E%3Ccircle%20cx%3D%2286%22%20cy%3D%22109%22%20r%3D%223%22%2F%3E%3Ccircle%20cx%3D%22303%22%20cy%3D%226%22%20r%3D%223%22%2F%3E%3Cg%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%3E%3Ccircle%20cx%3D%22193%22%20cy%3D%2263%22%20r%3D%2212%22%2F%3E%3Cpath%20d%3D%22M189%2060a4%204%200%201%201%206%203l-2%202m0%204v.1%22%2F%3E%3Ccircle%20cx%3D%22354%22%20cy%3D%2215%22%20r%3D%2210%22%2F%3E%3Cpath%20d%3D%22M354%2010v6m0%204v.1%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E");
+  --base:#130b20;--glow:#762f93;--side:#391954;--muted:#cbbadf;
+  --purple:#9941d3;--purple-dark:#7135b4;--surface:#251731;--surface-2:#301d41;
+  --line:#ebcbff21;--shadow:none;font:600 14px/1.4 Montserrat,sans-serif
+}
+.problem-shell .problem-title h1{text-shadow:none;letter-spacing:0}
+.board-logo{display:none;color:white;text-decoration:none;font:23px Furore,Montserrat}
+.board-logo b{color:#db91ff;font-weight:400}
+.board-nav{display:flex;align-items:center;gap:5px;background:#1c102a;border:1px solid var(--line);border-radius:18px;padding:5px}
+.board-nav:has(.board-view-tabs.hidden):not(:has(>button:not(.hidden))){display:none}
+.board-nav .board-view-tabs{display:contents}
+.board-nav button{display:flex;align-items:center;justify-content:center;gap:7px;font:650 13px Montserrat;min-height:44px;padding:8px 12px;color:var(--muted);background:none;border:0;border-radius:13px;cursor:pointer}
+.board-nav button.active,.problem-tabs button.active{background:#943ed0;color:white}
+.board-nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.problem-tabs{background:#1d102ddd;box-shadow:none}
+.problem-filters select{background-color:#251731;font-size:13px;min-width:0}
+.problem-card{box-shadow:none}
+.problem-card h3{overflow-wrap:anywhere}
+.problem-card-badges .media-badge,.problem-card-badges .type-badge{font-size:11px}
+.privacy-note{font-size:13px;color:var(--muted);margin:0 0 15px}
+.problem-dialog .dialog-head h2{overflow-wrap:anywhere}
+#detailContent :is(.task-activity,.task-comments,.repair-history,.detail-feedback,.detail-description){background:none;border:0;border-radius:0;padding:12px 0;margin:0}
+#detailContent :is(.task-activity,.task-comments,.repair-history,.detail-feedback){border-top:1px solid var(--line);margin-top:12px}
+#detailContent :is(.history-head,.task-activity-row strong,.task-comment strong,.history-entry strong){font-size:13px}
+#detailContent :is(.task-activity-row span,.task-activity-row time,.task-comment time,.history-entry span,.history-entry small){font-size:11px}
+#detailContent :is(.detail-description p,.detail-feedback p,.task-comment p,.task-comment-form textarea){font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+#detailContent .action-button{font-size:14px;min-height:44px}
+#detailContent .primary-actions:has(:only-child){padding:0;border:0;background:none}
+#detailContent .primary-actions .action-button:only-child{grid-column:1/-1;width:100%}
+#detailContent .detail-description>span,#detailContent .detail-feedback>span{font-size:12px;color:var(--muted)}
+#detailContent summary{cursor:pointer}
+#detailContent .task-activity-row i{background:none;font-size:16px;color:#d49dfa}
+#detailContent .task-activity-row span{white-space:normal;overflow-wrap:anywhere}
+@media(max-width:1023px){
+  .problem-shell{padding-bottom:calc(100px + env(safe-area-inset-bottom))}
+  .problem-header{display:grid;grid-template-columns:1fr auto;gap:2px;margin-bottom:15px}
+  .board-logo{display:block;grid-row:1/3;align-self:center}
+  .problem-title{display:contents}
+  .problem-title .eyebrow,#problemUserBadge{grid-column:2;text-align:right;font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;padding:0;margin:0;border:0;background:none;color:var(--muted);max-width:51vw;justify-self:end}
+  .problem-title .eyebrow{color:white;font-size:14px}
+  #problemUserBadge{grid-row:2}
+  .problem-title h1{grid-area:3/1/4/-1;font-size:clamp(23px,7vw,33px);margin-top:19px}
+  #newProblem{width:100%;margin-bottom:13px;font-size:15px}
+  .problem-shell .board-nav{position:fixed;z-index:10;inset:auto 0 0;margin:auto;max-width:940px;border-radius:0;padding:7px 5px calc(7px + env(safe-area-inset-bottom))}
+  .board-nav button{display:grid;flex:1;min-width:0;justify-items:center;font-size:clamp(10px,2.82vw,13px);gap:4px;padding:7px 0}
+  .board-nav button:last-child{flex:1.18}
+  .problem-tabs{grid-template-columns:1fr 1.25fr 1fr;gap:2px;padding:4px}
+  .problem-tabs button{font-size:clamp(10px,2.94vw,13px);padding:0 1px;min-height:42px;white-space:normal}
+  .problem-filters{margin:10px 0 14px}
+  .problem-filters select{font-size:13px;min-height:44px}
+  .problem-card h3{font-size:16px;margin:8px 0 5px;line-height:1.32}
+  .problem-card p{margin:0;font-size:12px}
+  .problem-dialog :is(input,textarea,select){font-size:14px}
+  .problem-dialog label>span,.analytics-exports button small{font-size:12px}
+}
+@media(max-width:370px){
+  .problem-shell{padding-inline:11px}
+  .board-nav button{font-size:10px}
+  .board-nav #repairCatalog{flex:1.36}
+  #detailContent .task-activity-row time{grid-column:2;white-space:normal;text-align:left}
+}
+@media(min-width:1024px){
+  .problem-shell,.problem-shell:has(#boardViewTabs.hidden){grid-template-rows:auto 46px 58px 48px minmax(0,1fr)}
+  .problem-shell:has(#tasksView.hidden){grid-template-rows:auto auto auto}
+  .problem-title .eyebrow{display:none}
+  .problem-header{grid-area:1/1}
+  .board-nav{grid-area:1/2;justify-self:end}
+  .board-nav button{padding-inline:9px;font-size:12px}
+  #newProblem{grid-area:2/1;width:100%}
+  .problem-shell .problem-tabs{grid-row:3}
+  .problem-shell .problem-filters{grid-row:4}
+  .problem-shell .problem-list{grid-row:5}
+  .problem-shell .problem-detail-pane{grid-row:2/6;background:#211430}
+}
+@media(min-width:1024px) and (max-width:1350px){
+  .problem-shell .problem-tabs{grid-template-columns:1fr 1.25fr 1fr}
+  .problem-shell .problem-tabs button{font-size:11px;gap:4px;padding:0 2px}
+  .board-nav svg{display:none}
+  .board-nav button{font-size:11px;padding-inline:7px}
+}

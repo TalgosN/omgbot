@@ -788,9 +788,8 @@ async function setBoardView(view) {
   $('#tasksView').classList.toggle('hidden', view !== 'tasks');
   $('#analyticsView').classList.toggle('hidden', view !== 'analytics');
   $('#equipmentView').classList.toggle('hidden', view !== 'equipment');
-  $('#boardViewTabs').classList.toggle(
-    'hidden', !state.meta.can_view_analytics || view === 'equipment',
-  );
+  $('#equipmentMode').classList.toggle('active', view === 'equipment');
+  $('.problem-title h1').textContent = {tasks:'OMG Taskboard', analytics:'Аналитика', equipment:'Техника'}[view];
   document.querySelectorAll('#boardViewTabs button').forEach(
     (button) => button.classList.toggle('active', button.dataset.boardView === view),
   );
@@ -834,10 +833,10 @@ async function openTask(taskId) {
       <div class="repair-identity"><span>Оборудование</span><strong>${escapeHtml(repair.item.name)}${repair.detail ? ` · ${escapeHtml(repair.detail.name)}` : ''}</strong><small>${repair.locations.map((location) => escapeHtml(location.name)).join(' · ')}</small></div>
     ` : '';
     const activityLabels = {
-      created: ['Создано', '👤'],
-      solution: ['Ответ отправлен', '🧑‍🔧'],
-      returned: ['Возвращено в работу', '↩️'],
-      confirmed: ['Выполнено', '✅'],
+      created: ['Создано', '+'],
+      solution: ['Ответ отправлен', '↗'],
+      returned: ['Возвращено в работу', '↩'],
+      confirmed: ['Выполнено', '✓'],
     };
     const taskActivity = task.activity?.length
       ? task.activity
@@ -857,7 +856,7 @@ async function openTask(taskId) {
       </section>` : '';
     const comments = `
       <section class="task-comments">
-        <div class="history-head"><span>Комментарии по работе</span><b>${task.comments?.length || 0}</b></div>
+        <div class="history-head"><span>Комментарии</span><b>${task.comments?.length || 0}</b></div>
         <div class="task-comment-list">
           ${(task.comments || []).map((comment) => {
             const author = comment.actor
@@ -867,21 +866,21 @@ async function openTask(taskId) {
               <header><strong>${escapeHtml(author)}</strong><time>${dateTimeLabel(comment.created_at)}</time></header>
               <p>${escapeHtml(comment.message)}</p>
             </article>`;
-          }).join('') || '<p class="task-comments-empty">Комментариев пока нет</p>'}
+          }).join('')}
         </div>
         ${state.meta.can_process ? `<form id="taskCommentForm" class="task-comment-form">
-          <label><span>Новый комментарий</span><textarea name="message" maxlength="1000" required rows="3" placeholder="Например, заменили кабель — устройство проверяем"></textarea></label>
+          <label><textarea name="message" maxlength="1000" required rows="2" placeholder="Что сделано?" aria-label="Новый комментарий"></textarea></label>
           <button class="action-button" type="submit">Добавить комментарий</button>
         </form>` : ''}
       </section>`;
     const history = repair ? `
-      <section class="repair-history"><div class="history-head"><span>История оборудования</span><b>${repair.history.length}</b></div>
+      <details class="repair-history"><summary class="history-head"><span>История оборудования</span><b>${repair.history.length} ⌄</b></summary>
         ${repair.history.map((entry) => `<button type="button" class="history-entry" data-history-task="${entry.task_id}">
           <div><strong>Заявка №${entry.task_id}</strong><span>${dateLabel(entry.date)} · ${escapeHtml(entry.status)}</span></div>
           <p>${escapeHtml(entry.title)}</p>
           ${entry.events.length ? `<small>${entry.events.map((event) => `${dateTimeLabel(event.event_at)} · ${escapeHtml({ created: 'создана', solution: 'решение', returned: 'возвращена', confirmed: 'закрыта' }[event.event_type] || event.event_type)}`).join('<br>')}</small>` : ''}
         </button>`).join('')}
-      </section>` : '';
+      </details>` : '';
     $('#detailContent').innerHTML = `
       ${repairIdentity}
       <div class="detail-description"><span>Описание</span><p>${escapeHtml(task.description)}</p></div>
@@ -889,8 +888,8 @@ async function openTask(taskId) {
       ${task.has_video ? '<div id="detailVideo" class="empty-card">Загрузка видео…</div>' : ''}
       ${actions ? `<div class="detail-actions primary-actions">${actions}</div>` : ''}
       ${activity}
-      ${comments}
-      <div class="detail-feedback"><span>История решения</span><p>${escapeHtml(task.feedback || 'Ожидает решения…')}</p></div>
+      ${task.comments?.length || state.meta.can_process ? comments : ''}
+      ${task.feedback ? `<div class="detail-feedback"><span>История решения</span><p>${escapeHtml(task.feedback)}</p></div>` : ''}
       ${history}
     `;
     presentTaskDetail();
@@ -1298,7 +1297,7 @@ async function init() {
     [state.me, state.meta] = await Promise.all([api('/api/me'), api('/api/problems-meta')]);
     OmgApp.setIdentity(state.me);
     window.OmgDesktop?.setUser(state.me);
-    $('#problemUserName').textContent = `Команда OMG VR · ${state.me.name}`;
+    $('#problemUserName').textContent = state.me.name;
     $('#problemUserBadge').textContent = state.me.role_name;
     renderFilters();
     const directLink = window.location.search !== '';

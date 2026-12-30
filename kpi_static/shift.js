@@ -100,26 +100,54 @@ function reportState(report) {
   return { label: 'Начать', icon: '→', className: 'idle' };
 }
 
+function reportUrl(report, club) {
+  return `/shift-report?action=${encodeURIComponent(report.action)}&club=${encodeURIComponent(club)}`;
+}
+
 function reportAction(report, club) {
   const state = reportState(report);
-  const body = `<span><small>${escapeHtml(report.action_label)}</small><strong>${state.icon} ${state.label}</strong></span>`;
+  const time = clock(report.completed_at || report.finished_at);
+  const caption = report.state === 'completed'
+    ? state.label + (time === '—' ? '' : ' · ' + time)
+    : state.label + ' →';
+  const path = report.action === 'open'
+    ? 'M3 17h18M6 20h12M7 14a5 5 0 0 1 10 0M12 3v3M3 7l2 2m16-2-2 2'
+    : 'M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z';
+  const body = `<span><strong>${escapeHtml(report.action_label)}</strong><small>${caption}</small></span><svg aria-hidden="true" class="ui-icon" viewBox="0 0 24 24"><path d="${path}"/></svg>`;
   if (report.state === 'completed') {
     return `<div class="today-report ${report.action} ${state.className}">${body}</div>`;
   }
-  const href = `/shift-report?action=${encodeURIComponent(report.action)}&club=${encodeURIComponent(club)}`;
+  const href = reportUrl(report, club);
   return `<a class="today-report ${report.action} ${state.className}" href="${href}">${body}</a>`;
 }
 
-function bookingRows(group) {
+function panelIcon(name) {
+  const paths = {
+    clock: 'M12 7v5l4 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0',
+    check: 'M4 12l5 5L20 6',
+    alert: 'M12 3 2 21h20Zm0 6v5m0 3v.5',
+    next: 'M9 5l7 7-7 7',
+    skipped: 'M5 12h14',
+  };
+  return `<svg class="ui-icon ${name}" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
+}
+
+function bookingRows(group, date) {
   const bookings = group?.bookings || [];
-  if (!bookings.length) return '<div class="today-booking-empty">Броней сегодня нет</div>';
-  return bookings.slice(0, 4).map((booking) => `
-    <div class="today-booking">
-      <strong>${clock(booking.start)}–${clock(booking.end)}</strong>
-      <span>${escapeHtml(booking.format || 'Бронь')}</span>
-      <b>${number(booking.participants)} гост.</b>
-    </div>
-  `).join('');
+  if (!bookings.length) return '<div class="panel-row">Броней сегодня нет</div>';
+  const now = new Intl.DateTimeFormat('sv-SE', {
+    timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit',
+  }).format(new Date());
+  const ordered = [...bookings].sort((a,b) => clock(a.start).localeCompare(clock(b.start)));
+  const upcoming = ordered.find(item => date + ' ' + clock(item.start) >= now);
+  const active = ordered.find(item => date + ' ' + clock(item.start) <= now && date + ' ' + clock(item.end) > now);
+  const item = active || upcoming || ordered.at(-1);
+  const label = active ? 'Сейчас' : upcoming ? 'Следующая' : 'Последняя';
+  return `<button class="panel-row" data-page="feed">
+    ${panelIcon('clock')}<span>${clock(item.start)} – ${clock(item.end)}
+    <small>${label} · ${number(item.participants)} гост.</small></span>
+    <b>${bookings.length > 1 ? 'Все ' + bookings.length : 'Лента'}</b>${panelIcon('next')}</button>`;
 }
 
 function shiftTaskState(task) {
@@ -130,27 +158,119 @@ function shiftTaskState(task) {
   return { label: `до ${clock(task.due_at)}`, className: 'pending', icon: '○' };
 }
 
-function todayTasks(club, date) {
-  const tasks = (taskDashboardData?.groups || []).flatMap((group) => (
-    group.clubs.filter((item) => item.club === club && item.date === date).map((item) => ({
+function shiftTasks(club, date) {
+  return (taskDashboardData?.groups || []).flatMap((group) => (
+    group.clubs.filter((item) => !club || (item.club === club && item.date === date)).map((item) => ({
       ...item, title: group.title,
     }))
   ));
-  if (!tasks.length) return '';
-  const completed = tasks.filter((task) => task.status === 'completed').length;
-  return `<div class="today-tasks">
-    <div class="today-tasks-head"><span>Задачи смены</span><b>${completed} / ${tasks.length}</b></div>
-    <div class="today-task-list">${tasks.map((task) => {
-    const taskState = shiftTaskState(task);
-    const body = `<i>${taskState.icon}</i><span><strong>${escapeHtml(task.title)}</strong><small>${taskState.label}</small></span><b>›</b>`;
-    return task.can_execute || task.status === 'completed'
-      ? `<a class="today-task ${taskState.className}" href="/shift/tasks?task=${task.id}">${body}</a>`
-      : `<div class="today-task ${taskState.className} readonly">${body}</div>`;
-  }).join('')}</div>
-  </div>`;
 }
 
+function todayTasks(club, date) {
+  const tasks = shiftTasks(club, date);
+  if (!tasks.length) return '';
+  const completed = tasks.filter((task) => task.status === 'completed').length;
+  return `<h2 class="panel-heading">Задачи смены<a href="/shift/tasks">${completed} / ${tasks.length} →</a></h2>
+    <div class="panel-list">${tasks.map(task => {
+      const state = shiftTaskState(task);
+      const done = task.status === 'completed';
+      const icon = done ? 'check' : task.status === 'skipped' ? 'skipped' : task.overdue ? 'alert' : 'clock';
+      const detail = done && task.completed_at ? 'Готово · ' + clock(task.completed_at)
+        : task.status === 'in_progress' && !task.overdue ? 'В работе · до ' + clock(task.due_at) : state.label;
+      const body = `${panelIcon(icon)}<span>${escapeHtml(task.title)}<small>${detail}</small></span>`;
+      return task.can_execute || done
+        ? `<a class="panel-row" href="/shift/tasks?task=${task.id}">${body}${panelIcon('next')}</a>`
+        : `<div class="panel-row">${body}</div>`;
+    }).join('')}</div>`;
+}
+
+function renderFeed(contexts, today) {
+  const events = [];
+  function add(date, time, title, detail, url = '') {
+    const hour = clock(time);
+    const stamp = /^\d{4}-\d\d-\d\d/.test(time) ? time.slice(0, 10) : date;
+    events.push({stamp, hour, title, detail, url});
+  }
+  for (const shift of contexts) {
+    if (shift.report_available) {
+      for (const action of shift.available_actions || ['open', 'close']) {
+        const opening = action === 'open';
+        const report = shift.reports[action] || {action, state:'not_started'};
+        const done = report.state === 'completed';
+        const actual = report.state === 'cancelled' ? null : report.completed_at || report.finished_at || report.started_at;
+        const planned = opening ? shift.start : shift.end;
+        let date = shift.date;
+        if (!actual && !opening && planned && shift.start && planned < shift.start) {
+          const next = parseLocalDate(date);
+          next.setDate(next.getDate() + 1);
+          date = isoLocalDate(next);
+        }
+        const label = actual ? (done ? 'Готово' : 'Начато') : (planned ? 'По графику' : '');
+        add(date, actual || planned, opening ? 'Открытие' : 'Закрытие',
+          [shift.club, label, done ? '' : reportState(report).label].filter(Boolean).join(' · '),
+          done ? '' : reportUrl(report, shift.club));
+      }
+    }
+    if (shift.bookings_available) {
+      for (const booking of shift.bookings?.bookings || []) {
+        add(shift.date, booking.start, (booking.format || 'Бронь') + ' · ' + number(booking.participants) + ' гост.',
+          shift.club + ' · до ' + clock(booking.end));
+      }
+    }
+  }
+  if (ownerDashboardData) {
+    for (const club of ownerDashboardData.clubs) {
+      if (club.state === 'completed') add(ownerDashboardData.date, club.opened_at,
+        'Открытие · ' + club.club, club.opened_by || 'Готово');
+    }
+  }
+  for (const task of shiftTasks()) {
+    if (!ownerDashboardData && contexts.length &&
+        !contexts.some(shift => shift.club === task.club && shift.date === task.date)) continue;
+    const done = task.status === 'completed';
+    const state = shiftTaskState(task);
+    const label = done && task.completed_at ? 'Выполнено' :
+      [state.className === 'pending' ? '' : state.label, 'Срок выполнения'].filter(Boolean).join(' · ');
+    add(task.date, done && task.completed_at || task.due_at, task.title, task.club + ' · ' + label,
+      task.can_execute || done ? '/shift/tasks?task=' + task.id : '');
+  }
+  events.sort((a,b) => (a.stamp + a.hour).localeCompare(b.stamp + b.hour));
+  let previous;
+  document.querySelector('#shiftFeed').innerHTML = events.map(event => {
+    const heading = previous === event.stamp ? '' : '<h2>' + (event.stamp === today ? 'Сегодня' : escapeHtml(shortDate(event.stamp))) + '</h2>';
+    previous = event.stamp;
+    const row = `<time>${event.hour}</time><i></i><span>${escapeHtml(event.title)}<small>${escapeHtml(event.detail)}</small></span>`;
+    return heading + (event.url ? `<a class="feed-row" href="${escapeHtml(event.url)}">${row}<b>›</b></a>` : `<div class="feed-row">${row}</div>`);
+  }).join('') || '<div class="shift-empty">На сегодня событий нет</div>';
+}
+
+function selectShiftPage(page) {
+  const shell = document.querySelector('.shift-shell');
+  shell.dataset.page = page;
+  document.querySelectorAll('.shift-nav button').forEach(button => {
+    button.setAttribute('aria-pressed', String(button.dataset.page === page));
+  });
+  document.querySelector('#shiftOverview').hidden = page !== 'today';
+  document.querySelector('#shiftFeed').hidden = page !== 'feed';
+  document.querySelector('.shift-main-workspace').hidden = page !== 'tools' && page !== 'week';
+  document.querySelector('.shift-tools-workspace').hidden = page !== 'tools';
+  document.querySelector('#shiftHistory').hidden = page !== 'tools';
+  schedulePanel.hidden = page !== 'week';
+  if (page === 'week') schedulePanel.open = true;
+  document.querySelector('.panel-title h1').textContent = {
+    today: 'OMG Shift', feed: 'Лента', week: 'График', tools: 'Ещё',
+  }[page];
+  window.scrollTo(0,0);
+}
+
+document.querySelector('.shift-shell').addEventListener('click', event => {
+  const button = event.target.closest('button[data-page]');
+  if (button) selectShiftPage(button.dataset.page);
+});
+
 function renderToday(contexts, today) {
+  document.querySelector('#panelDate').textContent = dateLabel(today);
+  renderFeed(contexts, today);
   const section = document.querySelector('#shiftToday');
   document.querySelector('#shiftTodayDate').textContent = shortDate(today);
   if (!contexts.length) {
@@ -173,16 +293,17 @@ function renderToday(contexts, today) {
       ? `<div class="today-report-grid">${availableActions.includes('open') ? reportAction(open, context.club) : ''}${availableActions.includes('close') ? reportAction(close, context.club) : ''}</div>`
       : '';
     const bookings = context.bookings_available
-      ? `<div class="today-bookings-head"><span>Брони</span><b>${number(context.bookings?.count)} · ${number(context.bookings?.participants)} гост.</b></div><div class="today-bookings">${bookingRows(context.bookings)}</div>`
+      ? `<h2 class="panel-heading">Брони ${context.bookings?.count > 1 ? `<small>${number(context.bookings.participants)} гост.</small>` : ''}</h2><div class="panel-list">${bookingRows(context.bookings, context.date)}</div>`
       : '';
     return `
       <article class="today-shift-card">
+        <div class="shift-hero">
         <div class="today-shift-head">
-          <div><p>${context.date !== today ? `Вчера · ${shiftTime(context)}` : shiftTime(context)}</p><h3>${escapeHtml(context.club)}</h3></div>
+          <div><p>${escapeHtml(shiftTime(context).replace('–',' – '))}</p><h3>${context.date !== today ? 'Вчера · ' : ''}${escapeHtml(context.club)}</h3></div>
           ${clubState}
         </div>
         <div class="today-colleagues"><small>На смене</small><strong>${escapeHtml(colleagues)}</strong></div>
-        ${reports}${todayTasks(context.club, context.date)}${bookings}
+        ${reports}</div>${todayTasks(context.club, context.date)}${bookings}
       </article>`;
   }).join('');
   section.hidden = false;
@@ -370,35 +491,15 @@ function renderEmployeeDashboard(dashboard) {
     (shift) => shift.date !== activeTodayDate,
   );
   const nearest = shifts[0];
-  const shiftTime = (shift) => shift.start && shift.end
-    ? `${shift.start}–${shift.end} · `
-    : '';
-  document.querySelector('#nearestShift').innerHTML = nearest ? `
-    <p class="eyebrow">${relativeDateLabel(nearest.date, dashboard.today)}</p>
-    <div class="nearest-shift-line">
-      <h2>${escapeHtml(nearest.club)}</h2>
-      <div class="nearest-shift-meta">
-        <strong>${dateLabel(nearest.date)}</strong>
-        <span>${shiftTime(nearest)}${number(nearest.duration)} ч</span>
-      </div>
-    </div>
-  ` : `
-    <p class="eyebrow">Ближайшая смена</p>
-    <div class="nearest-shift-line empty">
-      <h2>Смен пока нет</h2>
-      <div class="nearest-shift-meta"><span>В опубликованном расписании новых смен не найдено</span></div>
-    </div>
-  `;
-  const followingShifts = shifts.slice(1, 3);
-  document.querySelector('.shift-dashboard-detail').hidden = !followingShifts.length;
-  document.querySelector('#upcomingShiftList').innerHTML = followingShifts.length
-    ? followingShifts.map((shift) => `
-      <article class="upcoming-shift">
-        <div><strong>${escapeHtml(shift.club)}</strong><span>${dateLabel(shift.date)}</span></div>
-        <small>${shiftTime(shift)}${number(shift.duration)} ч</small>
-      </article>
-    `).join('')
-    : '';
+  const shiftRow = shift => `<button class="panel-row" data-page="week">
+    <span>${escapeHtml(shift.club)}<small>${dateLabel(shift.date)}</small></span>
+    <b>${escapeHtml(shiftTime(shift))}${shift.start && shift.end ? ' · ' + number(shift.duration) + ' ч' : ''}</b>
+    ${panelIcon('next')}</button>`;
+  document.querySelector('#nearestShift').innerHTML = nearest
+    ? shiftRow(nearest) : '<div class="panel-row">В расписании пока нет новых смен</div>';
+  const following = shifts.slice(1, 3);
+  document.querySelector('#followingShifts').hidden = !following.length;
+  document.querySelector('#upcomingShiftList').innerHTML = following.map(shiftRow).join('');
   document.querySelector('#employeeShiftDashboard').hidden = false;
   reportProblemLink.hidden = false;
 }
@@ -439,7 +540,7 @@ function renderOwnerOperationDetail(kind) {
   });
   if (!ownerDashboardData) return;
   if (kind === 'opened') {
-    panel.innerHTML = `<div class="owner-detail-head"><strong>Открытие клубов</strong><span>${ownerDashboardData.opened} из ${ownerDashboardData.total_clubs}</span></div>${ownerDashboardData.clubs.map((club) => ownerClubRow(club)).join('')}`;
+    panel.innerHTML = `<div class="owner-detail-head"><strong>Клубы</strong></div>${ownerDashboardData.clubs.map((club) => ownerClubRow(club)).join('')}`;
   } else if (kind === 'late') {
     const rows = ownerDashboardData.clubs.map((club) => ownerClubRow(club, true)).join('');
     panel.innerHTML = `<div class="owner-detail-head"><strong>Опоздания сегодня</strong><span>${ownerDashboardData.late}</span></div>${rows || '<div class="owner-detail-empty">Опозданий нет ✓</div>'}`;
@@ -461,11 +562,23 @@ function renderOwnerDashboard(dashboard) {
     return;
   }
   document.querySelector('#ownerOperationsDate').textContent = shortDate(dashboard.date);
-  document.querySelector('#ownerOpenedCount').textContent = `${dashboard.opened} / ${dashboard.total_clubs}`;
+  document.querySelector('#ownerOpenedCount').textContent = `${dashboard.opened} из ${dashboard.total_clubs}`;
+  const waiting = dashboard.clubs.filter(club => club.scheduled && club.state !== 'completed');
+  document.querySelector('#waitingClubs').textContent = waiting.length
+    ? 'Ждём открытия · ' + waiting.map(club => club.club).join(', ') : '';
+  const teamTasks = document.querySelector('#teamTasks');
+  const groups = dashboard.tasks.groups || [];
+  teamTasks.hidden = !groups.length;
+  teamTasks.innerHTML = `<h2 class="panel-heading">Задачи клубов<a href="/shift/tasks">Все →</a></h2>
+    <div class="panel-list">${groups.map(group => `<details>
+      <summary class="panel-row">${panelIcon(group.total === group.completed ? 'check' : 'clock')}
+        <span>${escapeHtml(group.title)}</span><b>${group.completed} / ${group.total}</b>${panelIcon('next')}
+      </summary>${ownerTaskGroup(group)}</details>`).join('')}</div>`;
   document.querySelector('#ownerLateCount').textContent = dashboard.late;
   document.querySelector('#ownerTasksCount').textContent = `${dashboard.tasks.completed} / ${dashboard.tasks.total}`;
   document.querySelector('#ownerReviewsCount').textContent = dashboard.reviews;
   section.hidden = false;
+  renderOwnerOperationDetail('opened');
 }
 
 async function loadShift() {
@@ -476,7 +589,10 @@ async function loadShift() {
   if (payload.preview_mode) {
     document.querySelector('#shiftReportDescription').textContent = 'Тестовый прогон работает полностью, но результат придёт только владельцу в ЛС и не изменит рабочие данные.';
   }
-  document.querySelector('#shiftUserName').textContent = `Команда OMG VR · ${payload.user_name}`;
+  document.querySelector('#shiftUserName').textContent = payload.user_name;
+  if (!payload.employee_dashboard && payload.owner_dashboard) {
+    document.querySelector('.shift-nav [data-page="today"] span').textContent = 'Клубы';
+  }
   document.querySelector('#shiftRole').textContent = payload.role_name;
   taskDashboardData = payload.task_dashboard || null;
   shiftReportAvailable = Boolean(payload.shift_report_available);
@@ -580,6 +696,7 @@ async function initializeShift() {
     errorCard.hidden = false;
   }
   loadOverview().catch((error) => {
+    document.querySelector('#shiftFeed').textContent = error.message;
     document.querySelector('#shiftHistoryList').innerHTML = `<div class="error-card">${escapeHtml(error.message)}</div>`;
   });
   loadSchedule().catch(showSectionError);

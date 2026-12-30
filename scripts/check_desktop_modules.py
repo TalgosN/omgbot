@@ -29,7 +29,7 @@ EMPLOYEES = [{
             ('reviews', 'Отзывы'), ('forms', 'Анкеты'), ('extensions', 'Продления'),
             ('certificates', 'Сертификаты'), ('subscriptions', 'Абонементы'),
         ])
-    ], 'pace': {}},
+    ]},
 } for i, name in enumerate(['Миша', 'Мося', 'Настя', 'Ваня', 'Лиза', 'Паша'])]
 SHIFT_TASKS = [{
     'id': i * 5 + club_index + 1, 'template_id': i + 1, 'club': club,
@@ -169,7 +169,7 @@ def main():
                 result = subprocess.run(['git', 'show', f'HEAD:kpi_static/{name}'], cwd=ROOT, capture_output=True)
                 old_files[name] = result.stdout if result.returncode == 0 else body
             body = old_files[name]
-        route.fulfill(body=body, content_type={'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript'}.get(file.suffix, 'text/plain'))
+        route.fulfill(body=body, content_type={'.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2'}.get(file.suffix, 'text/plain'))
 
     with sync_playwright() as playwright:
         browser = playwright.chromium.launch(channel='msedge', headless=True)
@@ -237,7 +237,9 @@ def main():
                 page.locator(ready).first.wait_for(state='visible')
                 if name == 'shift':
                     page.wait_for_function('scheduleState.data !== null')
-                    page.locator('#shiftSchedule').evaluate('(node) => { node.open = true; }')
+                    page.locator('.shift-nav [data-page="week"]').click()
+                    assert page.locator('#scheduleTabs').is_visible()
+                    page.locator('.shift-nav [data-page="today"]').click()
                     page.evaluate("""() => {
                         const shift = {employee:'Тест', start:'10:00', end:'18:00', duration:8};
                         const empty = {date:'2026-10-26', locations:[{club:'Другая Смена', shifts:[]}]};
@@ -324,7 +326,8 @@ def main():
         page.locator('#pulseOverview svg').wait_for()
         assert page.locator('.pulse-ring').count() == 3
         assert page.locator('.pulse-plans button').count() == 2
-        assert page.locator('.pulse-lines .negative').count() == 0
+        assert page.locator('.pulse-extra details').count() == 0
+        assert page.locator('.pulse-plans button').first.get_by_text('Вклад', exact=False).count() == 1
         page.set_viewport_size({'width': 390, 'height': 844})
         assert page.locator('.view-tabs').evaluate('(el) => getComputedStyle(el).position') == 'fixed'
         page.locator('#pulseOverview [data-pulse-day="2026-10-29"]').click()
@@ -347,6 +350,18 @@ def main():
         page.locator('#shiftToday .today-shift-card').wait_for()
         snapshot('shift-employee-1920')
         assert page.locator('#openShiftConfig').is_hidden()
+        for width in [320, 390, 1024]:
+            page.set_viewport_size({'width': width, 'height': 844})
+            for tab in ['today', 'feed', 'week', 'tools']:
+                page.locator(f'.shift-nav [data-page="{tab}"]').click()
+                assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), (width, tab)
+                if tab == 'feed':
+                    assert page.locator('#shiftFeed a[href*="action=close"]').count() == 1
+                    assert page.locator('#shiftFeed a[href*="task="]').count() == 3
+                elif tab == 'tools':
+                    assert page.locator('#shiftConsumablesLink').is_visible()
+                    assert page.locator('#openShiftConfig').is_hidden()
+        page.set_viewport_size({'width': 1920, 'height': 1080})
         page.goto('http://omg.test/records')
         page.locator('#recordGrid .record-card').first.wait_for()
         page.locator('[data-view="achievements"]').click()
@@ -366,7 +381,6 @@ def main():
         # Unchanged modules retain their previous mobile geometry.
         page.set_viewport_size({'width': 390, 'height': 844})
         for path, ready, selector in [
-            ('/shift', '#ownerOperations:not([hidden])', '.shift-header,#ownerOperations,#shiftSchedule,.shift-action'),
             ('/records', '#recordGrid .record-card', '.records-header,.records-hero,.records-tabs,.record-card'),
             ('/shift/consumables', '.consumable-card', '.consumables-header,.consumables-overview,.consumable-card'),
             ('/shift/tasks', '.task-group', '.task-header,.task-summary,.task-group'),

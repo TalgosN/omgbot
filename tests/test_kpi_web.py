@@ -3268,7 +3268,7 @@ class KpiWebTest(unittest.TestCase):
             for call in calculate.call_args_list
         ))
 
-    def test_personal_kpi_contains_explanation_and_shift_pace(self):
+    def test_personal_kpi_contains_explanation_without_forecast(self):
         row = {
             'login': '@tester',
             'nickname': 'Тестер',
@@ -3344,9 +3344,8 @@ class KpiWebTest(unittest.TestCase):
         explanation = payload['my_kpi']['explanation']
         self.assertEqual(response.status_code, 200)
         self.assertEqual(payload['my_kpi']['login'], '@tester')
-        self.assertEqual(explanation['pace']['shifts'], 2)
-        self.assertEqual(explanation['pace']['projected_pct'], 0.8)
-        self.assertAlmostEqual(explanation['pace']['gap_to_green_pct'], 0.1)
+        self.assertNotIn('pace', explanation)
+        self.assertEqual(explanation['total_pct'], 0.8)
         self.assertEqual(explanation['metrics'][1]['needed'], 1)
         initiative = next(
             item

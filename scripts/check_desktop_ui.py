@@ -325,16 +325,21 @@ def main():
                 const box = element.getBoundingClientRect(); return [box.x,box.y,box.width,box.height].map(Math.round);
             })'''))
         assert geometry[0] == geometry[1], f'Mobile home geometry changed: {geometry}'
-        geometry = []
-        for original in [False, True]:
-            baseline[0] = original
-            page.goto('http://omg.test/problems')
-            page.wait_for_function('state.me && !document.querySelector("#newProblem").disabled')
-            page.evaluate('document.fonts.ready')
-            geometry.append(page.evaluate('''() => [...document.querySelectorAll('.problem-header,.header-actions,.problem-tabs,.problem-filters,.problem-card')].map(element => {
-                const box = element.getBoundingClientRect(); return [box.x,box.y,box.width,box.height].map(Math.round);
-            })'''))
-        assert geometry[0] == geometry[1], f'Mobile Taskboard geometry changed: {geometry}'
+        baseline[0] = False
+        for width in (320, 390):
+            page.set_viewport_size({'width': width, 'height': 844})
+            page.goto('http://omg.test/problems?status=work')
+            page.locator('.problem-card').first.wait_for()
+            assert page.locator('.board-nav').evaluate("el => getComputedStyle(el).position === 'fixed'")
+            assert page.locator('.problem-card').first.bounding_box()['y'] < 350
+            check_width()
+            screenshot(f'taskboard-panel-{width}')
+            page.locator('[data-board-view="analytics"]').click()
+            page.locator('#analyticsSummary article').first.wait_for()
+            page.locator('#equipmentMode').click()
+            page.locator('#equipmentView').wait_for()
+            page.locator('[data-board-view="tasks"]').click()
+            page.locator('.problem-card').first.wait_for()
         assert not errors, errors
         browser.close()
     print(f'Checks passed at all six sizes; mobile baseline geometry matches. Screenshots: {output}')

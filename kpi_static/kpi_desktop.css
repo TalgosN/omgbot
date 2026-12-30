@@ -27,8 +27,7 @@
   .kpi-desktop .my-hero { margin:0; padding:26px; }
   .kpi-desktop .my-hero h2 { font-size:30px; }
   .kpi-desktop .my-score-grid strong { font-size:30px; }
-  .kpi-desktop .my-score-grid span,.kpi-desktop .pace-card small { font-size:12px; }
-  .kpi-desktop .pace-card span { font-size:12px; line-height:1.6; }
+  .kpi-desktop .my-score-grid span { font-size:12px; }
   .kpi-desktop .explanation-card { margin:0; padding:24px; }
   .kpi-desktop .explanation-heading h2 { font-size:24px; }
   .kpi-desktop .formula-note { font-size:13px; line-height:1.7; }

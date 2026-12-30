@@ -39,6 +39,50 @@ button{cursor:pointer}
 .pulse-plans button{text-align:left}
 .pulse-plans strong{display:block;font-size:18px;margin:9px 0}
 .pulse-plans strong small{display:inline}
+.pulse-plans button>small{display:flex;justify-content:space-between;gap:4px;flex-wrap:wrap}
+.pulse-plans button>small b{color:#dfccff}
+.pulse-plans button>small .gain,.pulse-extra .gain{color:var(--success)}
+.pulse-extra :is(button,summary),.pulse-extra>div{display:flex;align-items:center;gap:10px;padding:12px 0;min-height:49px;text-align:left;width:100%;font-size:14px;font-weight:650}
+.pulse-extra span{flex:1;min-width:0;overflow-wrap:anywhere}
+.pulse-extra small{color:var(--muted);font-size:13px}
+.pulse-extra b{min-width:52px;text-align:right}
+.pulse-extra>*+*{border-top:1px solid var(--line)}
+.pulse-extra svg,.explanation-heading svg{flex:none;width:20px;height:20px;fill:none;stroke:#bea2ff;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.pulse-extra summary{color:#ff97b3;cursor:pointer;list-style:none}
+.pulse-extra summary::-webkit-details-marker{display:none}
+.pulse-extra summary svg{stroke:currentColor}
+.pulse-extra p{font-size:13px;padding:0 0 12px 30px;overflow-wrap:anywhere}
+#kpiExplanation{border:0;border-block:1px solid var(--line);border-radius:0;background:none;padding:0;box-shadow:none}
+#kpiExplanation summary{justify-content:flex-start;align-items:center;min-height:54px;font-size:14px;font-weight:650}
+.explanation-summary-value{margin-left:auto}
+#kpiExplanation .explanation-body{padding-bottom:16px}
+#kpiExplanation .formula-total{font-size:13px;gap:8px}
+.kpi-desktop #freshness{border:none;background:none;box-shadow:none;padding:0 3px;gap:8px;margin-top:0}
+#freshness summary{list-style:none}
+#freshness summary::-webkit-details-marker{display:none}
+#refreshKpi{width:42px;height:42px;background:none;color:var(--muted);font:24px/1 Montserrat;border:0;padding:0}
+.team-pulse{padding:16px;border-radius:20px;background:linear-gradient(115deg,#4521b4,#773adf);font-weight:650}
+.team-score{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.team-score strong{display:block;font:30px Furore,Montserrat;margin-top:4px}
+.team-score #findMe{display:block;border:1px solid #ffffff42;background:#28126566;padding:10px;border-radius:13px}
+.team-shortcuts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,78px),1fr));gap:6px;margin-top:14px}
+.team-shortcuts button{background:#1a104dba;border:none;border-radius:13px;font-size:12px;font-weight:650;padding:10px 3px;display:grid;align-content:space-between;gap:5px}
+.team-shortcuts b{font:20px Furore,Montserrat}
+.team-shortcuts [aria-pressed=true]{background:#f2edff;color:#321666}
+@media(max-width:460px){.team-shortcuts:has(:nth-child(4)){grid-template-columns:1fr 1fr}}
+.manager-panel{background:#211959ac;padding:16px;border:1px solid var(--line);border-radius:18px;margin-top:20px}
+.manager-panel h3{margin:0;font-size:16px}
+.manager-panel .section-title{margin:16px 0 8px;font:650 13px Montserrat;text-transform:none}
+.manager-panel .manager-actions{grid-template-columns:1fr;margin-top:10px}
+.manager-panel .stream-toggle{background:none;border:0;padding:6px 0 12px;font-size:14px}
+.manager-panel #addPenalty{grid-column:1/-1;background:#ff76951a;border:1px solid #ff769544;color:#ffb5ca}
+.freshness-card summary{cursor:pointer;color:var(--muted)}
+.freshness-card summary strong{display:inline;font-size:12px}
+.freshness-card details{min-width:0}
+.freshness-card details small{white-space:normal}
+.metric-row span small{font-size:11px;color:var(--muted)}
+.owner-movement:only-child{grid-column:1/-1}
+.owner-summary-grid+.owner-settings-button{grid-column:1/-1}
 .pulse-track{display:block;height:5px;border-radius:8px;background:#423875;overflow:hidden;margin-bottom:9px}
 .pulse-track i{display:block;height:100%;background:#b88aff}
 .pulse-lines{padding:0 14px}
@@ -84,6 +128,11 @@ button{cursor:pointer}
 .employee-card :is(.employee-hashtags,.employee-alert,.attention-reasons){grid-column:1/-1}
 
 @media(max-width:1023px){
+  .owner-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:0}
+  .owner-summary-grid>div:last-child:nth-child(odd){grid-column:1/-1}
+  .owner-summary-grid span,.owner-movement span{font-size:12px}
+  .owner-summary-grid strong{font:24px Furore,Montserrat}
+  .owner-movement strong{font-size:15px}
   .shell{padding-bottom:calc(110px + env(safe-area-inset-bottom))}
   .pulse-brand{display:block;color:white;text-decoration:none;font:400 22px Furore,Montserrat;white-space:nowrap}
   .pulse-brand b{font-weight:400;color:#be82ff}
@@ -99,7 +148,7 @@ button{cursor:pointer}
   .view-tab.active{background:#7340eb;box-shadow:none}
   .topbar .period-panel{grid-area:3/2;justify-self:end;margin:12px 0 0;padding:0;background:#100d415e;border-radius:13px;box-shadow:none}
   .period-panel .date-label{min-width:0;padding:12px 10px}
-  .period-panel .icon-button,.desktop-only,#summary .summary-card,#summary #findMe{display:none}
+  .period-panel .icon-button,.desktop-only,#summary .summary-card,#summary>#findMe{display:none}
   .period-panel .date-label strong:after{content:"⌄";margin-left:6px;color:#cbbaff}
   .date-label input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0}
   .date-label span{display:none}
@@ -108,13 +157,10 @@ button{cursor:pointer}
   .freshness-card{order:2;margin:16px 0 0}
   .freshness-card small,.freshness-card button{font-size:11px;white-space:normal}
   .my-hero.pulse-panel{display:contents}
-  .pulse-panel .pace-card,.pulse-panel .open-my-detail{order:1;margin:0}
   .pulse-panel .pulse-score,.pulse-panel .pulse-quick{margin:0}
   .pulse-panel .pulse-score{margin-bottom:-8px}
   #kpiExplanation{order:2;margin:0}
-  .pulse-panel .pace-card :is(span,small){font-size:11px}
   #myKpi:has(.pulse-panel){display:flex;flex-direction:column;gap:18px}
-  .pulse-panel .open-my-detail{font-size:13px}
   .explanation-metric small,.explanation-values em,.formula-note{font-size:12px}
   .explanation-metric span,.explanation-values strong{font-size:14px}
   .explanation-heading h2{font-size:18px}
@@ -182,7 +228,6 @@ button{cursor:pointer}
   #summary .pulse-position strong{font-size:21px}
   .kpi-desktop .pulse-position{padding:12px}
   .kpi-desktop #summary:has(.pulse-position){flex-wrap:wrap}
-  .pulse-panel .pace-card{flex-wrap:wrap}
   #myKpi>*{min-width:0}
 }
 @media(max-width:1240px) and (min-width:1024px){

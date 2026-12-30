@@ -5,33 +5,30 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#100524">
   <title>OMG Taskboard · OMG VR</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&family=Russo+One&display=swap" rel="stylesheet">
-  <link href="https://fonts.cdnfonts.com/css/furore" rel="stylesheet">
   <link rel="stylesheet" href="/static/home.css">
   <link rel="stylesheet" href="/static/problems.css?v=20260904-2">
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
   <link rel="stylesheet" href="/static/app_ux.css?v=20260915-1">
   <link rel="stylesheet" href="/static/desktop_shell.css?v=20261030-2">
   <link rel="stylesheet" href="/static/problems_desktop.css?v=20261031-1">
+  <link rel="stylesheet" href="/static/signal.css?v=20261230-2">
+  <link rel="stylesheet" href="/static/problems_panel.css?v=20261230-1">
 </head>
-<body class="desktop-enabled taskboard-desktop">
+<body class="signal desktop-enabled taskboard-desktop">
   <main class="problem-shell">
     <header class="problem-header">
-      <div class="problem-title"><p id="problemUserName" class="eyebrow">Команда OMG VR</p><h1>OMG TASKBOARD</h1></div>
+      <a class="board-logo" href="/">OMG <b>VR</b></a>
+      <div class="problem-title"><p id="problemUserName" class="eyebrow"></p><h1>OMG TASKBOARD</h1></div>
       <div id="problemUserBadge" class="user-badge">Загрузка…</div>
     </header>
-    <div class="header-actions"><button id="newProblem" class="primary-button" type="button">+ Добавить</button><button id="repairCatalog" class="secondary-button hidden" type="button">Справочник</button><button id="equipmentMode" class="secondary-button equipment-mode-button hidden" type="button">Оборудование</button></div>
-
-    <section class="problem-intro">
-      <span aria-hidden="true">i</span>
-      <p>Общие обращения анонимны. В ремонтах сохраняется автор для уточнения деталей.</p>
-    </section>
-
-    <nav id="boardViewTabs" class="board-view-tabs hidden" aria-label="Разделы Taskboard">
-      <button class="active" type="button" data-board-view="tasks">Заявки</button>
-      <button type="button" data-board-view="analytics">Аналитика</button>
+    <button id="newProblem" class="primary-button" type="button">+ Добавить</button>
+    <nav class="board-nav" aria-label="Разделы Taskboard">
+      <div id="boardViewTabs" class="board-view-tabs hidden">
+        <button class="active" type="button" data-board-view="tasks"><svg viewBox="0 0 24 24"><path d="M4 4h16v16H4ZM8 9h8M8 14h5"/></svg>Заявки</button>
+        <button type="button" data-board-view="analytics"><svg viewBox="0 0 24 24"><path d="M3 3v18h18M7 15l5-6 4 3 5-8"/></svg>Аналитика</button>
+      </div>
+      <button id="equipmentMode" class="hidden" type="button" aria-label="Оборудование"><svg viewBox="0 0 24 24"><path d="m3 7 9-5 9 5v10l-9 5-9-5Zm0 0 9 5 9-5m-9 5v10"/></svg>Техника</button>
+      <button id="repairCatalog" class="hidden" type="button"><svg viewBox="0 0 24 24"><path d="M12 6Q7 3 2 5v14q5-2 10 1 5-3 10-1V5q-5-2-10 1v14"/></svg>Справочник</button>
     </nav>
 
     <section id="tasksView">
@@ -42,13 +39,13 @@
       </nav>
 
       <section class="problem-filters">
-        <select id="clubFilter"><option value="">Все клубы</option></select>
-        <select id="typeFilter"><option value="">Все типы</option></select>
+        <select id="clubFilter" aria-label="Клуб"><option value="">Все клубы</option></select>
+        <select id="typeFilter" aria-label="Тип заявки"><option value="">Все типы</option></select>
       </section>
       <div class="task-workspace">
         <section id="problemList" class="problem-list" aria-label="Список заявок"><div class="empty-card">Загрузка…</div></section>
         <aside id="problemDetailPane" class="problem-detail-pane" aria-label="Подробности заявки">
-          <div id="problemDetailEmpty" class="problem-detail-empty"><i aria-hidden="true">?</i><h2>Выберите заявку</h2><p>Описание, вложения и история откроются здесь. Список останется рядом.</p></div>
+          <div id="problemDetailEmpty" class="problem-detail-empty"><i aria-hidden="true">?</i><h2>Выберите заявку</h2></div>
         </aside>
       </div>
     </section>
@@ -72,10 +69,10 @@
 
       <section id="analyticsExports" class="analytics-exports hidden">
         <button id="sendProblemReport" type="button">
-          <i>→</i><span><strong>Отправить отчёт</strong><small>Красивый отчёт придёт в чат с ботом</small></span>
+          <i>→</i><span><strong>Отправить отчёт</strong><small>В чат с ботом</small></span>
         </button>
         <button id="downloadProblemExcel" class="excel" type="button">
-          <i>→</i><span><strong>Отправить Excel</strong><small>Сводка и заявки придут в чат с ботом</small></span>
+          <i>→</i><span><strong>Отправить Excel</strong><small>В чат с ботом</small></span>
         </button>
       </section>
 
@@ -123,7 +120,8 @@
 
   <dialog id="createDialog" class="problem-dialog">
     <form id="createForm">
-      <div class="dialog-head"><div><p class="eyebrow">Новое обращение</p><h2>Добавить проблему</h2></div><button type="button" class="close-dialog">×</button></div>
+      <div class="dialog-head"><h2>Новая заявка</h2><button type="button" class="close-dialog">×</button></div>
+      <p class="privacy-note">Общие обращения анонимны. В заявках на ремонт виден автор.</p>
       <label><span>Тип</span><select id="createType" name="type" required></select></label>
       <label><span>Клуб</span><select id="createClub" name="club" required></select></label>
       <section id="repairFields" class="repair-fields hidden">
@@ -234,7 +232,7 @@
   <div id="toast" class="problem-toast"></div>
   <script src="/static/app_ux.js?v=20261123-1"></script>
   <script src="/static/desktop_shell.js?v=20261030-2"></script>
-  <script src="/static/problems.js?v=20261031-1"></script>
+  <script src="/static/problems.js?v=20261230-1"></script>
   <script src="/static/swipe_navigation.js?v=20260915-1"></script>
   <script src="/static/employee_preview.js?v=20261030-2"></script>
 </body>

@@ -1,0 +1,33 @@
+/* Signal — common background for Shift and KPI. */
+body.signal,body.kpi-desktop.signal{
+  --route:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22390%22%20height%3D%22230%22%20fill%3D%22none%22%20stroke%3D%22%23e2cdff%22%3E%3Cpath%20d%3D%22M-14%20143H97Q117%20143%20117%20123V83Q117%2063%20137%2063H246Q266%2063%20266%2043V29Q266%209%20286%209H420%22%20stroke-opacity%3D%22.44%22%20stroke-dasharray%3D%223%205%22%2F%3E%3Cpath%20d%3D%22M-14%20143H97Q117%20143%20117%20123V83Q117%2063%20137%2063H246Q266%2063%20266%2043V29Q266%209%20286%209H420%22%20transform%3D%22translate(0%208)%22%20stroke-opacity%3D%22.18%22%2F%3E%3Cg%20transform%3D%22translate(35%20143)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-5%200-1%204%205-4%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(117%2097)%22%3E%3Ccircle%20r%3D%223%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(196%2063)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-5%200-1%204%205-4%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(266%2029)%22%3E%3Ccircle%20r%3D%223%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(349%209)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-5%200-1%204%205-4%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M46%2047h8m-4-4v8m234%2066h8m-4-4v8m-128%2044h6m-3-3v6m206-95h8m-4-4v8%22%2F%3E%3Cpath%20d%3D%22M143%2020h17m-8%204h8m145%20127h22m-12%204h12%22%20opacity%3D%22.55%22%2F%3E%3C%2Fsvg%3E");
+  --glow:#633496;
+  --side:#382356;
+  --base:#100d1c;
+  background:var(--base);
+}
+body.kpi-desktop.signal{
+  --route:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20width%3D%22390%22%20height%3D%22230%22%20fill%3D%22none%22%20stroke%3D%22%23e2cdff%22%3E%3Cpath%20d%3D%22M-15%20186%2062%20112%20120%20134%20199%2052%20251%2080%20354%208%20431%2030%22%20stroke-opacity%3D%22.44%22%20stroke-dasharray%3D%223%205%22%2F%3E%3Cpath%20d%3D%22M-15%20186%2062%20112%20120%20134%20199%2052%20251%2080%20354%208%20431%2030%22%20transform%3D%22translate(0%208)%22%20stroke-opacity%3D%22.18%22%2F%3E%3Cg%20transform%3D%22translate(62%20112)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-4%204%204-4M-3-4H4V3%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(120%20134)%22%3E%3Ccircle%20r%3D%223%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(199%2052)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-4%204%204-4M-3-4H4V3%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(251%2080)%22%3E%3Ccircle%20r%3D%223%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3C%2Fg%3E%3Cg%20transform%3D%22translate(354%208)%22%3E%3Ccircle%20r%3D%2211%22%20fill%3D%22%23b292ff%22%20fill-opacity%3D%22.35%22%20stroke-opacity%3D%22.6%22%2F%3E%3Cpath%20d%3D%22M-4%204%204-4M-3-4H4V3%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22%2F%3E%3C%2Fg%3E%3Cpath%20d%3D%22M46%2047h8m-4-4v8m234%2066h8m-4-4v8m-128%2044h6m-3-3v6m206-95h8m-4-4v8%22%2F%3E%3Cpath%20d%3D%22M143%2020h17m-8%204h8m145%20127h22m-12%204h12%22%20opacity%3D%22.55%22%2F%3E%3C%2Fsvg%3E");
+  --glow:#5034aa;
+  --side:#2e2366;
+  --base:#090929;
+}
+body.signal::before,body.signal::after{
+  transform:none;content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;
+}
+body.signal::before{
+  background:
+    radial-gradient(ellipse 85% 360px at 87% -5%,var(--glow),transparent 85%),
+    radial-gradient(ellipse 65% 430px at -9% 48%,var(--side),transparent 85%),
+    radial-gradient(ellipse 50% 320px at 105% 99%,var(--side),transparent 90%),
+    var(--base);
+  mask-image:none;
+}
+body.signal::after{
+  background:var(--route) center top / clamp(350px,100vw,520px) auto repeat-x;
+  opacity:.19;
+  mask-image:linear-gradient(black 0,#000a 85px,transparent 139px);
+}
+@media(min-width:1024px){
+  body.signal::after{background-size:560px auto;opacity:.15}
+}
